@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Canopy Run</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2f5d3a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600&display=swap" rel="stylesheet">
+<style>
+:root{--card:#f2f6ee;--ink:#1f3a26;--accent:#c4481a;--on-accent:#fff;--muted:#4b6650;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--card:#1b2f22;--ink:#e8f1e4;--accent:#ff9a5c;--on-accent:#2a1204;--muted:#a7c0a9}}
+:root[data-theme="dark"]{--card:#1b2f22;--ink:#e8f1e4;--accent:#ff9a5c;--on-accent:#2a1204;--muted:#a7c0a9}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+html,body{height:100%;margin:0;background:#cfe7dc;overflow:hidden}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+#ui{position:fixed;left:0;right:0;bottom:0;padding:12px 12px calc(12px + env(safe-area-inset-bottom,0px));display:flex;justify-content:center;pointer-events:none}
+#card{pointer-events:auto;max-width:440px;width:100%;background:var(--card);color:var(--ink);border-radius:14px;padding:14px 16px;font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+h1{font:600 26px/1.1 Fredoka,system-ui,sans-serif;margin:0 0 6px}
+p{margin:0 0 10px}
+#note{color:var(--muted);font-size:13px;margin:8px 0 0}
+button{font:inherit;font-weight:700;border:0;border-radius:10px;padding:11px 18px;background:var(--accent);color:var(--on-accent);cursor:pointer}
+button:disabled{opacity:.55;cursor:default}
+button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="ui"><div id="card">
+<h1>Canopy Run</h1>
+<p>Swing your arms and push off the ground and platforms with your hands to launch yourself. Collect all 12 orbs as fast as you can.</p>
+<button id="vr" disabled>Checking VR…</button>
+<p id="note">Open this page in the Quest Browser and clear your play space first. On a normal screen you get a slow camera preview.</p>
+</div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const V=THREE.Vector3,canvas=document.getElementById('c');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.xr.enabled=true;renderer.xr.setReferenceSpaceType('local-floor');
+const scene=new THREE.Scene();scene.background=new THREE.Color(0xcfe7dc);scene.fog=new THREE.Fog(0xcfe7dc,20,75);
+const camera=new THREE.PerspectiveCamera(70,1,0.05,100);
+const rig=new THREE.Group();rig.add(camera);scene.add(rig);
+function resize(){renderer.setSize(innerWidth,innerHeight,false);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();}
+addEventListener('resize',resize);resize();
+
+scene.add(new THREE.HemisphereLight(0xeaf5ee,0x4f6a3f,0.95));
+const sun=new THREE.DirectionalLight(0xfff1d6,0.6);sun.position.set(6,10,4);scene.add(sun);
+const std=(c,r)=>new THREE.MeshStandardMaterial({color:c,roughness:r||0.8});
+const ground=new THREE.Mesh(new THREE.CircleGeometry(60,48),std(0x58854a));ground.rotation.x=-Math.PI/2;scene.add(ground);
+
+// Course: a rising spiral of platforms, one orb on each
+const boxes=[],orbs=[];
+function addBox(x,z,w,d,h){
+  const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),std(0x8a6a45));m.position.set(x,h/2,z);scene.add(m);
+  const cap=new THREE.Mesh(new THREE.BoxGeometry(w+0.06,0.1,d+0.06),std(0x6aa35a));cap.position.set(x,h,z);scene.add(cap);
+  boxes.push({min:new V(x-w/2,0,z-d/2),max:new V(x+w/2,h,z+d/2)});
+}
+let ang=-Math.PI/2;
+for(let i=0;i<12;i++){
+  const r=4+i,h=0.5+i*0.35,x=Math.cos(ang)*r,z=Math.sin(ang)*r;
+  addBox(x,z,2.2+(i%3)*0.6,2.2+((i+1)%3)*0.6,h);
+  const o=new THREE.Mesh(new THREE.IcosahedronGeometry(0.22,0),new THREE.MeshStandardMaterial({color:0xffd36a,emissive:0xffb627,emissiveIntensity:0.8}));
+  o.position.set(x,h+1.0,z);o.userData.y=h+1.0;scene.add(o);orbs.push(o);
+  ang+=4.5/r;
+}
+for(let i=0;i<30;i++){
+  const an=i*2.399,r=30+(i%5)*3,x=Math.cos(an)*r,z=Math.sin(an)*r;
+  const t=new THREE.Mesh(new THREE.CylinderGeometry(0.5,0.7,7,8),std(0x5b4128));t.position.set(x,3.5,z);scene.add(t);
+  const c=new THREE.Mesh(new THREE.ConeGeometry(3,7,8),std(0x2f6b3c));c.position.set(x,9,z);scene.add(c);
+}
+
+// Canvas panels
+function panel(w,h,pw,ph,draw){
+  const c=document.createElement('canvas');c.width=pw;c.height=ph;const x=c.getContext('2d'),t=new THREE.CanvasTexture(c);
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:t,transparent:true}));
+  m.redraw=()=>{draw(x,pw,ph);t.needsUpdate=true;};m.redraw();return m;
+}
+const FONT=s=>'600 '+s+'px Fredoka, system-ui, sans-serif';
+const board=panel(1.8,0.9,512,256,(x,w,h)=>{
+  x.fillStyle='rgba(31,58,38,0.92)';x.fillRect(0,0,w,h);x.fillStyle='#ffd36a';x.textAlign='center';
+  x.font=FONT(40);x.fillText('Canopy Run',w/2,66);x.fillStyle='#e8f1e4';x.font=FONT(26);
+  x.fillText('Swing your arms. Push off the ground',w/2,130);x.fillText('and platforms with your hands.',w/2,166);
+  x.fillText('Touch the ground to start the clock.',w/2,214);
+});
+board.position.set(0,1.6,-2.2);scene.add(board);
+let state='ready',count=0,startT=0,finalT=0,best=0,key='';
+try{best=+localStorage.getItem('cr-best')||0;}catch(e){}
+const wrist=panel(0.2,0.1,256,128,(x,w,h)=>{
+  x.fillStyle='rgba(31,58,38,0.92)';x.fillRect(0,0,w,h);x.textAlign='center';x.fillStyle='#ffd36a';x.font=FONT(40);
+  const t=state==='run'?(performance.now()-startT)/1000:finalT;
+  if(state==='ready'){x.fillText('Orbs 0/12',w/2,58);x.fillStyle='#e8f1e4';x.font=FONT(26);x.fillText('Touch ground to start',w/2,100);}
+  else{x.fillText('Orbs '+count+'/12',w/2,52);x.fillStyle='#e8f1e4';x.font=FONT(34);x.fillText(t.toFixed(1)+' s',w/2,92);
+    if(state==='won'){x.font=FONT(20);x.fillText('Best '+best.toFixed(1)+' s  ·  trigger to retry',w/2,120);}}
+});
+wrist.rotation.x=-Math.PI/2;wrist.position.set(0,0.07,0.02);
+
+// Hands: each grip is a child of the rig, so its local position is the tracked hand position
+const hands=[0,1].map(i=>{
+  const grip=renderer.xr.getControllerGrip(i),h={grip,on:false,touch:false,prev:new V(),src:null};
+  grip.add(new THREE.Mesh(new THREE.SphereGeometry(0.08,16,12),std(0xe0803a,0.6)));
+  grip.addEventListener('connected',e=>{h.on=true;h.init=false;h.src=e.data;if(e.data&&e.data.handedness==='left')grip.add(wrist);});
+  grip.addEventListener('disconnected',()=>{h.on=false;});
+  rig.add(grip);
+  renderer.xr.getController(i).addEventListener('selectstart',()=>{if(state==='won')reset();});
+  return h;
+});
+let ac;
+function beep(f,d,type){try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();const o=ac.createOscillator(),g=ac.createGain(),n=ac.currentTime;
+  o.type=type||'triangle';o.frequency.value=f;g.gain.setValueAtTime(0.1,n);g.gain.exponentialRampToValueAtTime(0.0001,n+d);o.connect(g);g.connect(ac.destination);o.start(n);o.stop(n+d);}catch(e){}}
+
+// Movement: a touching hand stays planted, so moving it moves the player the opposite way
+const vel=new V(),sum=new V(),tmp=new V(),hw=new V(),feet=new V();let prevFeetY=0;
+function hit(p,r){
+  if(p.y-r<0)return true;
+  for(const b of boxes){tmp.copy(p).clamp(b.min,b.max);if(tmp.distanceToSquared(p)<r*r)return true;}
+  return false;
+}
+function reset(){
+  orbs.forEach(o=>o.visible=true);count=0;state='ready';rig.position.set(0,0,0);vel.set(0,0,0);prevFeetY=0;
+}
+function step(dt){
+  let n=0,any=false;sum.set(0,0,0);
+  for(const h of hands){
+    if(!h.on)continue;const l=h.grip.position;
+    if(!h.init){h.prev.copy(l);h.init=true;h.touch=false;}
+    hw.copy(l).add(rig.position);const t=hit(hw,0.1);
+    if(t){any=true;
+      if(h.touch){sum.add(tmp.copy(l).sub(h.prev));n++;}
+      else{try{h.src.gamepad.hapticActuators[0].pulse(0.5,30);}catch(e){}}
+      if(state==='ready'){state='run';startT=performance.now();}
+    }
+    h.prev.copy(l);h.touch=t;
+  }
+  if(n>0){
+    const mv=sum.multiplyScalar(-1/n);rig.position.add(mv);
+    vel.lerp(mv.clone().divideScalar(dt),0.5);
+  }else if(!any){
+    vel.y-=8*dt;rig.position.addScaledVector(vel,dt);
+  }
+  if(vel.length()>9)vel.setLength(9);
+  // Standing: floor and platform tops under the head
+  const hd=camera.position;feet.set(rig.position.x+hd.x,rig.position.y,rig.position.z+hd.z);
+  let g=0;
+  for(const b of boxes){
+    if(feet.x>b.min.x-0.2&&feet.x<b.max.x+0.2&&feet.z>b.min.z-0.2&&feet.z<b.max.z+0.2&&prevFeetY>=b.max.y-0.1&&feet.y<b.max.y)g=Math.max(g,b.max.y);
+  }
+  if(rig.position.y<g){
+    rig.position.y=g;if(vel.y<0)vel.y=0;
+    if(n===0){const f=Math.exp(-8*dt);vel.x*=f;vel.z*=f;}
+  }
+  prevFeetY=rig.position.y;
+  // Keep the head out of platforms
+  hw.copy(hd).add(rig.position);
+  for(const b of boxes){
+    tmp.copy(hw).clamp(b.min,b.max);const d=hw.distanceTo(tmp);
+    if(d>0&&d<0.25){rig.position.add(hw.clone().sub(tmp).setLength(0.25-d));vel.multiplyScalar(0.5);}
+  }
+  if(Math.hypot(rig.position.x,rig.position.z)>45){rig.position.set(0,0,0);vel.set(0,0,0);}
+  // Orbs
+  const t=performance.now()*0.001;
+  orbs.forEach((o,i)=>{
+    if(!o.visible)return;o.rotation.y=t*2;o.position.y=o.userData.y+Math.sin(t*2+i)*0.08;
+    let near=hw.distanceTo(o.position)<0.55;
+    for(const h of hands)if(h.on&&tmp.copy(h.grip.position).add(rig.position).distanceTo(o.position)<0.4)near=true;
+    if(near&&state!=='won'){
+      o.visible=false;count++;beep(660+count*60,0.15);
+      for(const h of hands)try{h.src.gamepad.hapticActuators[0].pulse(0.8,60);}catch(e){}
+      if(count===12){state='won';finalT=(performance.now()-startT)/1000;if(!best||finalT<best){best=finalT;try{localStorage.setItem('cr-best',best);}catch(e){}}beep(990,0.5);}
+    }
+  });
+}
+const clock=new THREE.Clock();
+renderer.setAnimationLoop(()=>{
+  const dt=Math.min(clock.getDelta(),0.05)||0.016;
+  if(renderer.xr.isPresenting)step(dt);
+  else{const a=performance.now()*0.00008;camera.position.set(Math.cos(a)*14,7,Math.sin(a)*14);camera.lookAt(0,1.5,-6);}
+  const k=state+count+Math.floor(performance.now()/100)*(state==='run'?1:0)+best;
+  if(k!==key){key=k;wrist.redraw();}
+  renderer.render(scene,camera);
+});
+
+// Enter VR button
+const btn=document.getElementById('vr'),note=document.getElementById('note');let session=null;
+const noVR='Open this page in the Quest Browser to play. Here you get a slow camera preview of the course.';
+if(navigator.xr){
+  navigator.xr.isSessionSupported('immersive-vr').then(ok=>{
+    if(ok){btn.disabled=false;btn.textContent='Enter VR';}else{btn.textContent='VR not available here';note.textContent=noVR;}
+  }).catch(()=>{btn.textContent='VR not available here';});
+}else{btn.textContent='VR not available here';note.textContent=noVR;}
+btn.addEventListener('click',async()=>{
+  if(session){session.end();return;}
+  try{
+    session=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor','bounded-floor']});
+    session.addEventListener('end',()=>{session=null;btn.textContent='Enter VR';camera.position.set(0,0,0);});
+    await renderer.xr.setSession(session);btn.textContent='Exit VR';reset();
+  }catch(e){session=null;note.textContent='Couldn’t start VR. Check that the page is open over https in the Quest Browser.';}
+});
+</script>
+<script>
+if('serviceWorker' in navigator){addEventListener('load',()=>{navigator.serviceWorker.register('./sw.js').catch(()=>{});});}
+</script>
+</body>
+</html>
