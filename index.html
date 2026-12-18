@@ -15,7 +15,7 @@ box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:en
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--card:#1b2f22;--ink:#e8f1e4;--accent:#ff9a5c;--on-accent:#2a1204;--muted:#a7c0a9}}
 :root[data-theme="dark"]{--card:#1b2f22;--ink:#e8f1e4;--accent:#ff9a5c;--on-accent:#2a1204;--muted:#a7c0a9}
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
-html,body{height:100%;margin:0;background:#cfe7dc;overflow:hidden}
+html,body{height:100%;margin:0;background:#cfe9f5;overflow:hidden}
 canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 #ui{position:fixed;left:0;right:0;bottom:0;padding:12px 12px calc(12px + env(safe-area-inset-bottom,0px));display:flex;justify-content:center;pointer-events:none}
 #card{pointer-events:auto;max-width:440px;width:100%;background:var(--card);color:var(--ink);border-radius:14px;padding:14px 16px;font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
@@ -31,161 +31,215 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 <canvas id="c"></canvas>
 <div id="ui"><div id="card">
 <h1>Canopy Run</h1>
-<p>Swing your arms and push off the ground and platforms with your hands to launch yourself. Collect all 12 orbs as fast as you can.</p>
+<p>Free roam. Swing your arms and push off the ground, the trunk and the branches with your hands. Slam your hands down to jump. Collect the orbs and climb the tree for the golden one.</p>
 <button id="vr" disabled>Checking VR…</button>
-<p id="note">Open this page in the Quest Browser and clear your play space first. On a normal screen you get a slow camera preview.</p>
+<p id="note">Open this page in the Quest Browser and clear your play space first. On a normal screen you get a camera preview.</p>
 </div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
-const V=THREE.Vector3,canvas=document.getElementById('c');
+const V=THREE.Vector3,canvas=document.getElementById('c'),HZ=0xcfe9f5;
 const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
 renderer.setPixelRatio(Math.min(devicePixelRatio,2));
 renderer.xr.enabled=true;renderer.xr.setReferenceSpaceType('local-floor');
-const scene=new THREE.Scene();scene.background=new THREE.Color(0xcfe7dc);scene.fog=new THREE.Fog(0xcfe7dc,20,75);
-const camera=new THREE.PerspectiveCamera(70,1,0.05,100);
+const scene=new THREE.Scene();scene.background=new THREE.Color(HZ);scene.fog=new THREE.Fog(HZ,40,140);
+const camera=new THREE.PerspectiveCamera(70,1,0.05,400);
 const rig=new THREE.Group();rig.add(camera);scene.add(rig);
 function resize(){renderer.setSize(innerWidth,innerHeight,false);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();}
 addEventListener('resize',resize);resize();
+const std=(c,r)=>new THREE.MeshStandardMaterial({color:c,roughness:r||0.85});
 
-scene.add(new THREE.HemisphereLight(0xeaf5ee,0x4f6a3f,0.95));
-const sun=new THREE.DirectionalLight(0xfff1d6,0.6);sun.position.set(6,10,4);scene.add(sun);
-const std=(c,r)=>new THREE.MeshStandardMaterial({color:c,roughness:r||0.8});
-const ground=new THREE.Mesh(new THREE.CircleGeometry(60,48),std(0x58854a));ground.rotation.x=-Math.PI/2;scene.add(ground);
+// Sky, sun and light
+{const g=new THREE.SphereGeometry(300,24,12),p=g.attributes.position,col=[],top=new THREE.Color(0x4aa3e6),hor=new THREE.Color(HZ),c=new THREE.Color();
+ for(let i=0;i<p.count;i++){c.copy(hor).lerp(top,Math.pow(Math.max(0,p.getY(i)/300),0.6));col.push(c.r,c.g,c.b);}
+ g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
+ scene.add(new THREE.Mesh(g,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.BackSide,fog:false})));
+ const sun=new THREE.Mesh(new THREE.SphereGeometry(14,16,12),new THREE.MeshBasicMaterial({color:0xfff4c2,fog:false}));sun.position.set(120,150,-200);scene.add(sun);}
+scene.add(new THREE.HemisphereLight(0xeaf5ff,0x5a7a3f,0.95));
+const dl=new THREE.DirectionalLight(0xfff1d6,0.7);dl.position.set(120,150,-200);scene.add(dl);
 
-// Course: a rising spiral of platforms, one orb on each
-const boxes=[],orbs=[];
-function addBox(x,z,w,d,h){
-  const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),std(0x8a6a45));m.position.set(x,h/2,z);scene.add(m);
-  const cap=new THREE.Mesh(new THREE.BoxGeometry(w+0.06,0.1,d+0.06),std(0x6aa35a));cap.position.set(x,h,z);scene.add(cap);
-  boxes.push({min:new V(x-w/2,0,z-d/2),max:new V(x+w/2,h,z+d/2)});
-}
-let ang=-Math.PI/2;
-for(let i=0;i<12;i++){
-  const r=4+i,h=0.5+i*0.35,x=Math.cos(ang)*r,z=Math.sin(ang)*r;
-  addBox(x,z,2.2+(i%3)*0.6,2.2+((i+1)%3)*0.6,h);
-  const o=new THREE.Mesh(new THREE.IcosahedronGeometry(0.22,0),new THREE.MeshStandardMaterial({color:0xffd36a,emissive:0xffb627,emissiveIntensity:0.8}));
-  o.position.set(x,h+1.0,z);o.userData.y=h+1.0;scene.add(o);orbs.push(o);
-  ang+=4.5/r;
-}
-for(let i=0;i<30;i++){
-  const an=i*2.399,r=30+(i%5)*3,x=Math.cos(an)*r,z=Math.sin(an)*r;
-  const t=new THREE.Mesh(new THREE.CylinderGeometry(0.5,0.7,7,8),std(0x5b4128));t.position.set(x,3.5,z);scene.add(t);
-  const c=new THREE.Mesh(new THREE.ConeGeometry(3,7,8),std(0x2f6b3c));c.position.set(x,9,z);scene.add(c);
-}
+// Grass field
+const gc=document.createElement('canvas');gc.width=gc.height=128;const gx=gc.getContext('2d');
+gx.fillStyle='#4f8f3f';gx.fillRect(0,0,128,128);
+for(let i=0;i<900;i++){gx.fillStyle='hsl('+(95+Math.random()*30)+','+(45+Math.random()*20)+'%,'+(28+Math.random()*18)+'%)';gx.fillRect(Math.random()*128,Math.random()*128,2,3);}
+const gt=new THREE.CanvasTexture(gc);gt.wrapS=gt.wrapT=THREE.RepeatWrapping;gt.repeat.set(60,60);
+const ground=new THREE.Mesh(new THREE.CircleGeometry(120,48),new THREE.MeshStandardMaterial({map:gt,roughness:1}));ground.rotation.x=-Math.PI/2;scene.add(ground);
+const TX=0,TZ=-12,TH=12;
+{const N=5000,g=new THREE.ConeGeometry(0.05,0.4,3);g.translate(0,0.2,0);
+ const im=new THREE.InstancedMesh(g,new THREE.MeshStandardMaterial({roughness:1}),N),d=new THREE.Object3D(),c=new THREE.Color();
+ for(let i=0;i<N;i++){const a=Math.random()*6.283,r=2+Math.sqrt(Math.random())*55,x=Math.cos(a)*r,z=Math.sin(a)*r;
+  d.position.set(x,0,z);d.rotation.set((Math.random()-0.5)*0.4,Math.random()*6.28,(Math.random()-0.5)*0.4);
+  d.scale.setScalar(Math.hypot(x-TX,z-TZ)<1.8?0.001:0.7+Math.random()*1.1);d.updateMatrix();im.setMatrixAt(i,d.matrix);
+  im.setColorAt(i,c.setHSL(0.24+Math.random()*0.07,0.55,0.25+Math.random()*0.2));}
+ scene.add(im);}
 
-// Canvas panels
+// The one tree: trunk and branches are climbable, leaves are scenery
+const bark=std(0x6b4a2f,0.95),boxes=[],cyls=[{x:TX,z:TZ,r:1.2,h:TH}];
+const trunk=new THREE.Mesh(new THREE.CylinderGeometry(0.85,1.35,TH,12),bark);trunk.position.set(TX,TH/2,TZ);scene.add(trunk);
+const dirs=[[1,0],[0,1],[-1,0],[0,-1]];
+for(let i=0;i<6;i++){
+  const y=2.4+i*1.75,dx=dirs[i%4][0],dz=dirs[i%4][1],L=3.6+(i%2)*0.8,cx=TX+dx*(1+L/2),cz=TZ+dz*(1+L/2);
+  const m=new THREE.Mesh(new THREE.CylinderGeometry(0.28,0.36,L,8),bark);m.position.set(cx,y,cz);
+  if(dx)m.rotation.z=Math.PI/2;else m.rotation.x=Math.PI/2;scene.add(m);
+  const hx=dx?L/2:0.3,hz=dz?L/2:0.3;
+  boxes.push({min:new V(cx-hx,y-0.3,cz-hz),max:new V(cx+hx,y+0.3,cz+hz)});
+}
+const leaf=[0x2f7d3a,0x3b8f45,0x286b32].map(c=>new THREE.MeshStandardMaterial({color:c,roughness:0.9,flatShading:true}));
+[[0,13.4,0,3],[2.4,12.4,1,2.4],[-2.4,12.6,-1,2.5],[1,12.6,-2.4,2.4],[-1,12.4,2.4,2.4]].forEach((s,i)=>{
+  const m=new THREE.Mesh(new THREE.IcosahedronGeometry(s[3],1),leaf[i%3]);m.position.set(TX+s[0],s[1],TZ+s[2]);scene.add(m);});
+
+// Orbs and levels
+const orbG=new THREE.IcosahedronGeometry(0.22,0),orbM=new THREE.MeshStandardMaterial({color:0xffd36a,emissive:0xffb627,emissiveIntensity:0.8}),goldM=new THREE.MeshStandardMaterial({color:0xfff1b0,emissive:0xffe066,emissiveIntensity:1.2});
+let orbs=[],level=1,total=0,found=0,golds=0;
+function rnd(s){return()=>{s=(s+0x6D2B79F5)|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function addOrb(x,y,z,gold){const o=new THREE.Mesh(orbG,gold?goldM:orbM);if(gold)o.scale.setScalar(1.8);o.position.set(x,y,z);o.userData={y:y,gold:gold};scene.add(o);orbs.push(o);}
+function buildLevel(){
+  orbs.forEach(o=>scene.remove(o));orbs=[];const R=rnd(level*977),n=7+level*2;
+  for(let i=0;i<n;i++){let x,z;do{const a=R()*6.283,r=5+R()*30;x=Math.cos(a)*r;z=Math.sin(a)*r;}while(Math.hypot(x-TX,z-TZ)<4);
+    addOrb(x,0.9+R()*Math.min(4.6,1+level*1.2),z,false);}
+  addOrb(TX,18.3,TZ,true);found=0;total=n;
+}
+buildLevel();
+
+// Panels: start board and wrist display
+const FONT=s=>'600 '+s+'px Fredoka, system-ui, sans-serif';
 function panel(w,h,pw,ph,draw){
   const c=document.createElement('canvas');c.width=pw;c.height=ph;const x=c.getContext('2d'),t=new THREE.CanvasTexture(c);
   const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:t,transparent:true}));
   m.redraw=()=>{draw(x,pw,ph);t.needsUpdate=true;};m.redraw();return m;
 }
-const FONT=s=>'600 '+s+'px Fredoka, system-ui, sans-serif';
-const board=panel(1.8,0.9,512,256,(x,w,h)=>{
-  x.fillStyle='rgba(31,58,38,0.92)';x.fillRect(0,0,w,h);x.fillStyle='#ffd36a';x.textAlign='center';
-  x.font=FONT(40);x.fillText('Canopy Run',w/2,66);x.fillStyle='#e8f1e4';x.font=FONT(26);
-  x.fillText('Swing your arms. Push off the ground',w/2,130);x.fillText('and platforms with your hands.',w/2,166);
-  x.fillText('Touch the ground to start the clock.',w/2,214);
+const board=panel(1.9,0.95,512,256,(x,w)=>{
+  x.fillStyle='rgba(31,58,38,0.92)';x.fillRect(0,0,w,256);x.textAlign='center';x.fillStyle='#ffd36a';x.font=FONT(40);x.fillText('Canopy Run',w/2,56);
+  x.fillStyle='#e8f1e4';x.font=FONT(23);
+  ['Swing your arms and push off the ground','and the tree with your hands.','Slam your hands down to jump.','Right thumbstick up or down raises or','lowers the ground to suit you.'].forEach((t,i)=>x.fillText(t,w/2,102+i*34));
 });
-board.position.set(0,1.6,-2.2);scene.add(board);
-let state='ready',count=0,startT=0,finalT=0,best=0,key='';
-try{best=+localStorage.getItem('cr-best')||0;}catch(e){}
-const wrist=panel(0.2,0.1,256,128,(x,w,h)=>{
-  x.fillStyle='rgba(31,58,38,0.92)';x.fillRect(0,0,w,h);x.textAlign='center';x.fillStyle='#ffd36a';x.font=FONT(40);
-  const t=state==='run'?(performance.now()-startT)/1000:finalT;
-  if(state==='ready'){x.fillText('Orbs 0/12',w/2,58);x.fillStyle='#e8f1e4';x.font=FONT(26);x.fillText('Touch ground to start',w/2,100);}
-  else{x.fillText('Orbs '+count+'/12',w/2,52);x.fillStyle='#e8f1e4';x.font=FONT(34);x.fillText(t.toFixed(1)+' s',w/2,92);
-    if(state==='won'){x.font=FONT(20);x.fillText('Best '+best.toFixed(1)+' s  ·  trigger to retry',w/2,120);}}
+board.position.set(0,1.7,-2.6);scene.add(board);
+let hgt=0,spd=0,bestH=0,toast='',toastT=0,key='';
+const wrist=panel(0.2,0.1,256,128,(x,w)=>{
+  x.fillStyle='rgba(31,58,38,0.92)';x.fillRect(0,0,w,128);x.textAlign='center';x.fillStyle='#ffd36a';x.font=FONT(34);
+  x.fillText('Level '+level+'  '+found+'/'+total,w/2,44);x.fillStyle='#e8f1e4';x.font=FONT(28);
+  x.fillText(hgt.toFixed(1)+' m   '+spd.toFixed(1)+' m/s',w/2,84);x.font=FONT(20);
+  x.fillText(toast||('Gold '+golds+'  ·  Best height '+bestH.toFixed(1)+' m'),w/2,114);
 });
 wrist.rotation.x=-Math.PI/2;wrist.position.set(0,0.07,0.02);
 
-// Hands: each grip is a child of the rig, so its local position is the tracked hand position
+// Hands
 const hands=[0,1].map(i=>{
-  const grip=renderer.xr.getControllerGrip(i),h={grip,on:false,touch:false,prev:new V(),src:null};
+  const grip=renderer.xr.getControllerGrip(i),h={grip,on:false,touch:false,init:false,prev:new V(),v:new V(),src:null,b:false};
   grip.add(new THREE.Mesh(new THREE.SphereGeometry(0.08,16,12),std(0xe0803a,0.6)));
   grip.addEventListener('connected',e=>{h.on=true;h.init=false;h.src=e.data;if(e.data&&e.data.handedness==='left')grip.add(wrist);});
   grip.addEventListener('disconnected',()=>{h.on=false;});
-  rig.add(grip);
-  renderer.xr.getController(i).addEventListener('selectstart',()=>{if(state==='won')reset();});
-  return h;
+  rig.add(grip);return h;
 });
-let ac;
-function beep(f,d,type){try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();const o=ac.createOscillator(),g=ac.createGain(),n=ac.currentTime;
-  o.type=type||'triangle';o.frequency.value=f;g.gain.setValueAtTime(0.1,n);g.gain.exponentialRampToValueAtTime(0.0001,n+d);o.connect(g);g.connect(ac.destination);o.start(n);o.stop(n+d);}catch(e){}}
 
-// Movement: a touching hand stays planted, so moving it moves the player the opposite way
-const vel=new V(),sum=new V(),tmp=new V(),hw=new V(),feet=new V();let prevFeetY=0;
-function hit(p,r){
-  if(p.y-r<0)return true;
-  for(const b of boxes){tmp.copy(p).clamp(b.min,b.max);if(tmp.distanceToSquared(p)<r*r)return true;}
-  return false;
+// Sound
+let ac,wind;
+function initAudio(){try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();if(wind)return;
+  const b=ac.createBuffer(1,ac.sampleRate,ac.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+  const s=ac.createBufferSource();s.buffer=b;s.loop=true;const f=ac.createBiquadFilter();f.type='lowpass';f.frequency.value=700;
+  wind=ac.createGain();wind.gain.value=0;s.connect(f);f.connect(wind);wind.connect(ac.destination);s.start();}catch(e){}}
+function beep(f,d,type,v){try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();const o=ac.createOscillator(),g=ac.createGain(),n=ac.currentTime;
+  o.type=type||'triangle';o.frequency.value=f;g.gain.setValueAtTime(v||0.1,n);g.gain.exponentialRampToValueAtTime(0.0001,n+d);o.connect(g);g.connect(ac.destination);o.start(n);o.stop(n+d);}catch(e){}}
+function buzz(h,a,ms){try{h.src.gamepad.hapticActuators[0].pulse(Math.min(1,a),ms);}catch(e){}}
+
+// Collisions: returns true when p is within r of a surface and fills o with the push that resolves it
+const vel=new V(),out=new V(),tmp=new V(),tmp2=new V(),sw=new V(),hw=new V(),sv=new V();
+let trackFloor=0,raise=0.7,prevF=0,wasContact=false,grounded=true,clearT=0;
+function pushOut(p,r,o){
+  o.set(0,0,0);let t=false;
+  if(p.y<r){o.y+=r-p.y;t=true;}
+  for(const b of boxes){
+    tmp.copy(p).clamp(b.min,b.max);sw.copy(p).sub(tmp);const L=sw.length();
+    if(L>0){if(L<r){o.add(sw.multiplyScalar((r-L)/L));t=true;}}
+    else{const e=[p.x-b.min.x,b.max.x-p.x,p.y-b.min.y,b.max.y-p.y,p.z-b.min.z,b.max.z-p.z];let k=0;
+      for(let i=1;i<6;i++)if(e[i]<e[k])k=i;
+      const s=k%2?1:-1,m=e[k]+r;if(k<2)o.x+=s*m;else if(k<4)o.y+=s*m;else o.z+=s*m;t=true;}
+  }
+  for(const c of cyls){
+    let dx=p.x-c.x,dz=p.z-c.z;const L=Math.hypot(dx,dz);
+    if(L<c.r+r&&p.y<c.h+r){
+      if(p.y>c.h&&L<c.r)o.y+=c.h+r-p.y;
+      else{if(L<1e-4){dx=1;dz=0;}const l=Math.max(L,1e-4);o.x+=dx/l*(c.r+r-L);o.z+=dz/l*(c.r+r-L);}
+      t=true;}
+  }
+  return t;
 }
-function reset(){
-  orbs.forEach(o=>o.visible=true);count=0;state='ready';rig.position.set(0,0,0);vel.set(0,0,0);prevFeetY=0;
-}
+function respawn(){rig.position.set(0,-trackFloor-raise,0);vel.set(0,0,0);prevF=0;}
+function setRaise(d){const n=Math.max(0,Math.min(1.4,raise+d)),a=n-raise;raise=n;rig.position.y-=a;toast='Ground '+raise.toFixed(2)+' m up';toastT=1.5;}
+
 function step(dt){
-  let n=0,any=false;sum.set(0,0,0);
+  let contact=false,nt=0;sv.set(0,0,0);
   for(const h of hands){
     if(!h.on)continue;const l=h.grip.position;
-    if(!h.init){h.prev.copy(l);h.init=true;h.touch=false;}
-    hw.copy(l).add(rig.position);const t=hit(hw,0.1);
-    if(t){any=true;
-      if(h.touch){sum.add(tmp.copy(l).sub(h.prev));n++;}
-      else{try{h.src.gamepad.hapticActuators[0].pulse(0.5,30);}catch(e){}}
-      if(state==='ready'){state='run';startT=performance.now();}
+    if(!h.init){h.prev.copy(l);h.v.set(0,0,0);h.init=true;h.touch=false;}
+    tmp2.copy(l).sub(h.prev);const sp=tmp2.length()/dt;h.v.lerp(tmp2.divideScalar(dt),0.5);
+    hw.copy(l).add(rig.position);
+    if(pushOut(hw,0.13,out)){
+      if(h.touch){tmp2.copy(h.prev).sub(l);rig.position.add(tmp2);hw.add(tmp2);}   // planted: the hand stays put, the body moves
+      if(pushOut(hw,0.1,out))rig.position.add(out);
+      if(!h.touch){buzz(h,sp/4,40);beep(90+Math.min(sp,6)*10,0.08,'sine',Math.min(0.25,0.04+sp*0.03));}
+      h.touch=true;contact=true;nt++;sv.add(h.v);
+    }else h.touch=false;
+    h.prev.copy(l);
+  }
+  // Thumbsticks and buttons
+  for(const h of hands){
+    const gp=h.on&&h.src&&h.src.gamepad;if(!gp)continue;
+    if(h.src.handedness==='right'){const ry=gp.axes[3]||gp.axes[1]||0;if(Math.abs(ry)>0.3)setRaise(-ry*0.5*dt);}
+    const yb=!!(gp.buttons[5]&&gp.buttons[5].pressed);if(yb&&!h.b)respawn();h.b=yb;
+    if(h.src.handedness==='left'&&grounded&&!contact){
+      const ax=gp.axes[2]||gp.axes[0]||0,ay=gp.axes[3]||gp.axes[1]||0;
+      if(Math.hypot(ax,ay)>0.2){const yaw=new THREE.Euler().setFromQuaternion(camera.quaternion,'YXZ').y;
+        rig.position.x+=(-Math.sin(yaw)*-ay+Math.cos(yaw)*ax)*3*dt;rig.position.z+=(-Math.cos(yaw)*-ay-Math.sin(yaw)*ax)*3*dt;}
     }
-    h.prev.copy(l);h.touch=t;
   }
-  if(n>0){
-    const mv=sum.multiplyScalar(-1/n);rig.position.add(mv);
-    vel.lerp(mv.clone().divideScalar(dt),0.5);
-  }else if(!any){
-    vel.y-=8*dt;rig.position.addScaledVector(vel,dt);
+  
+  // Launch: hand speed at contact becomes body speed, released with a boost
+  if(contact)vel.lerp(sv.multiplyScalar(-1/nt),0.7);
+  else{
+    if(wasContact){vel.x*=1.3;vel.z*=1.3;vel.y*=1.6;}
+    vel.y-=9*dt;rig.position.addScaledVector(vel,dt);
   }
-  if(vel.length()>9)vel.setLength(9);
-  // Standing: floor and platform tops under the head
-  const hd=camera.position;feet.set(rig.position.x+hd.x,rig.position.y,rig.position.z+hd.z);
-  let g=0;
-  for(const b of boxes){
-    if(feet.x>b.min.x-0.2&&feet.x<b.max.x+0.2&&feet.z>b.min.z-0.2&&feet.z<b.max.z+0.2&&prevFeetY>=b.max.y-0.1&&feet.y<b.max.y)g=Math.max(g,b.max.y);
-  }
-  if(rig.position.y<g){
-    rig.position.y=g;if(vel.y<0)vel.y=0;
-    if(n===0){const f=Math.exp(-8*dt);vel.x*=f;vel.z*=f;}
-  }
-  prevFeetY=rig.position.y;
-  // Keep the head out of platforms
+  wasContact=contact;if(vel.length()>12)vel.setLength(12);
+  // Standing on the ground, branches and trunk top
+  const hd=camera.position,fx=rig.position.x+hd.x,fz=rig.position.z+hd.z,F=rig.position.y+trackFloor+raise;let g=0;
+  for(const b of boxes)if(fx>b.min.x-0.2&&fx<b.max.x+0.2&&fz>b.min.z-0.2&&fz<b.max.z+0.2&&prevF>=b.max.y-0.1&&F<b.max.y)g=Math.max(g,b.max.y);
+  for(const c of cyls)if(Math.hypot(fx-c.x,fz-c.z)<c.r+0.2&&prevF>=c.h-0.1&&F<c.h)g=Math.max(g,c.h);
+  if(F<g){rig.position.y=g-trackFloor-raise;if(vel.y<0)vel.y=0;}
+  grounded=rig.position.y+trackFloor+raise<=g+0.03&&!contact;
+  if(grounded){const f=Math.exp(-8*dt);vel.x*=f;vel.z*=f;}
+  prevF=rig.position.y+trackFloor+raise;
+  // Keep the head out of the tree and the ground
   hw.copy(hd).add(rig.position);
-  for(const b of boxes){
-    tmp.copy(hw).clamp(b.min,b.max);const d=hw.distanceTo(tmp);
-    if(d>0&&d<0.25){rig.position.add(hw.clone().sub(tmp).setLength(0.25-d));vel.multiplyScalar(0.5);}
-  }
-  if(Math.hypot(rig.position.x,rig.position.z)>45){rig.position.set(0,0,0);vel.set(0,0,0);}
+  if(pushOut(hw,0.25,out)&&out.lengthSq()>1e-6){rig.position.add(out);vel.multiplyScalar(0.6);}
+  if(Math.hypot(rig.position.x,rig.position.z)>110)respawn();
   // Orbs
-  const t=performance.now()*0.001;
+  const t=performance.now()*0.001;hw.copy(hd).add(rig.position);
   orbs.forEach((o,i)=>{
     if(!o.visible)return;o.rotation.y=t*2;o.position.y=o.userData.y+Math.sin(t*2+i)*0.08;
-    let near=hw.distanceTo(o.position)<0.55;
-    for(const h of hands)if(h.on&&tmp.copy(h.grip.position).add(rig.position).distanceTo(o.position)<0.4)near=true;
-    if(near&&state!=='won'){
-      o.visible=false;count++;beep(660+count*60,0.15);
-      for(const h of hands)try{h.src.gamepad.hapticActuators[0].pulse(0.8,60);}catch(e){}
-      if(count===12){state='won';finalT=(performance.now()-startT)/1000;if(!best||finalT<best){best=finalT;try{localStorage.setItem('cr-best',best);}catch(e){}}beep(990,0.5);}
-    }
+    const k=o.userData.gold?1.6:1;let near=hw.distanceTo(o.position)<0.55*k;
+    for(const h of hands)if(h.on&&tmp.copy(h.grip.position).add(rig.position).distanceTo(o.position)<0.4*k)near=true;
+    if(near){o.visible=false;if(o.userData.gold){golds++;toast='Golden orb!';toastT=2.5;beep(1100,0.5);}else{found++;beep(660+found*40,0.15);}
+      hands.forEach(h=>buzz(h,0.8,60));}
   });
+  if(found>=total&&!clearT){clearT=2.5;toast='Level '+level+' clear!';toastT=2.5;beep(880,0.4);}
+  if(clearT>0){clearT-=dt;if(clearT<=0){clearT=0;level++;buildLevel();}}
+  hgt=F;spd=vel.length();bestH=Math.max(bestH,F);
+  if(toastT>0){toastT-=dt;if(toastT<=0)toast='';}
+  if(wind)wind.gain.value=Math.min(spd/12,1)*0.18;
 }
 const clock=new THREE.Clock();
 renderer.setAnimationLoop(()=>{
   const dt=Math.min(clock.getDelta(),0.05)||0.016;
   if(renderer.xr.isPresenting)step(dt);
-  else{const a=performance.now()*0.00008;camera.position.set(Math.cos(a)*14,7,Math.sin(a)*14);camera.lookAt(0,1.5,-6);}
-  const k=state+count+Math.floor(performance.now()/100)*(state==='run'?1:0)+best;
+  else{const a=performance.now()*0.00006;camera.position.set(Math.cos(a)*20,8,TZ+Math.sin(a)*20);camera.lookAt(0,6,TZ);orbs.forEach(o=>o.rotation.y+=0.03);}
+  const k=[level,found,golds,hgt.toFixed(1),spd.toFixed(1),toast,bestH.toFixed(1)].join('|');
   if(k!==key){key=k;wrist.redraw();}
   renderer.render(scene,camera);
 });
 
-// Enter VR button
+// Enter VR
 const btn=document.getElementById('vr'),note=document.getElementById('note');let session=null;
-const noVR='Open this page in the Quest Browser to play. Here you get a slow camera preview of the course.';
+const noVR='Open this page in the Quest Browser to play. Here you get a camera preview of the field.';
 if(navigator.xr){
   navigator.xr.isSessionSupported('immersive-vr').then(ok=>{
     if(ok){btn.disabled=false;btn.textContent='Enter VR';}else{btn.textContent='VR not available here';note.textContent=noVR;}
@@ -194,9 +248,14 @@ if(navigator.xr){
 btn.addEventListener('click',async()=>{
   if(session){session.end();return;}
   try{
+    initAudio();
     session=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor','bounded-floor']});
-    session.addEventListener('end',()=>{session=null;btn.textContent='Enter VR';camera.position.set(0,0,0);});
-    await renderer.xr.setSession(session);btn.textContent='Exit VR';reset();
+    session.addEventListener('end',()=>{session=null;btn.textContent='Enter VR';camera.position.set(0,0,0);if(wind)wind.gain.value=0;});
+    let floorOK=true;try{await session.requestReferenceSpace('local-floor');}catch(e){floorOK=false;}
+    renderer.xr.setReferenceSpaceType(floorOK?'local-floor':'local');trackFloor=floorOK?0:-1.6;
+    await renderer.xr.setSession(session);btn.textContent='Exit VR';
+    camera.position.set(0,0,0);camera.quaternion.identity();respawn();
+    if(!floorOK){toast='Floor not found: ground height may be off';toastT=8;}
   }catch(e){session=null;note.textContent='Couldn’t start VR. Check that the page is open over https in the Quest Browser.';}
 });
 </script>
