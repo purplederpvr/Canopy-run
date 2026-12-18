@@ -31,7 +31,7 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 <canvas id="c"></canvas>
 <div id="ui"><div id="card">
 <h1>Canopy Run</h1>
-<p>Free roam. Swing your arms and push off the ground, the trunk and the branches with your hands. Slam your hands down to jump. Collect the orbs and climb the tree for the golden one.</p>
+<p>Free roam. Swing your arms and push off the ground, the trunk and the branches with your hands. Slam a hand down to jump. Collect the orbs, visit the treehouse and climb to the golden orb.</p>
 <button id="vr" disabled>Checking VR…</button>
 <p id="note">Open this page in the Quest Browser and clear your play space first. On a normal screen you get a camera preview.</p>
 </div></div>
@@ -87,6 +87,19 @@ const leaf=[0x2f7d3a,0x3b8f45,0x286b32].map(c=>new THREE.MeshStandardMaterial({c
 [[0,13.4,0,3],[2.4,12.4,1,2.4],[-2.4,12.6,-1,2.5],[1,12.6,-2.4,2.4],[-1,12.4,2.4,2.4]].forEach((s,i)=>{
   const m=new THREE.Mesh(new THREE.IcosahedronGeometry(s[3],1),leaf[i%3]);m.position.set(TX+s[0],s[1],TZ+s[2]);scene.add(m);});
 
+// Treehouse with a ladder on its front
+{const FT=7.0,W=3.0,wood=std(0x9a7448,0.9),dark=std(0x7a5535,0.9);
+ const add=(w,h,d,x,y,z,m)=>{const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);b.position.set(x,y,z);scene.add(b);};
+ const col=(x0,y0,z0,x1,y1,z1)=>boxes.push({min:new V(x0,y0,z0),max:new V(x1,y1,z1)});
+ add(2*W,0.3,2*W,TX,FT-0.15,TZ,wood);col(TX-W,FT-0.3,TZ-W,TX+W,FT,TZ+W);
+ add(0.2,1,2*W,TX-W,FT+0.5,TZ,dark);col(TX-W-0.1,FT,TZ-W,TX-W+0.1,FT+1,TZ+W);
+ add(0.2,1,2*W,TX+W,FT+0.5,TZ,dark);col(TX+W-0.1,FT,TZ-W,TX+W+0.1,FT+1,TZ+W);
+ add(2*W,1,0.2,TX,FT+0.5,TZ-W,dark);col(TX-W,FT,TZ-W-0.1,TX+W,FT+1,TZ-W+0.1);
+ [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(c=>{const p=new THREE.Mesh(new THREE.CylinderGeometry(0.12,0.12,2.6,8),dark);p.position.set(TX+c[0]*W,FT+1.3,TZ+c[1]*W);scene.add(p);});
+ const roof=new THREE.Mesh(new THREE.ConeGeometry(W*1.6,1.8,4),std(0xa8452f,0.8));roof.rotation.y=Math.PI/4;roof.position.set(TX,FT+3.5,TZ);scene.add(roof);
+ [1.5,2.5].forEach(x=>{const r=new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.05,FT,6),dark);r.position.set(TX+x,FT/2,TZ+3.25);scene.add(r);});
+ for(let i=0;i<6;i++){const y=1+i;add(1.1,0.12,0.3,TX+2,y,TZ+3.25,wood);col(TX+1.45,y-0.12,TZ+3.1,TX+2.55,y+0.12,TZ+3.4);}
+}
 // Orbs and levels
 const orbG=new THREE.IcosahedronGeometry(0.22,0),orbM=new THREE.MeshStandardMaterial({color:0xffd36a,emissive:0xffb627,emissiveIntensity:0.8}),goldM=new THREE.MeshStandardMaterial({color:0xfff1b0,emissive:0xffe066,emissiveIntensity:1.2});
 let orbs=[],level=1,total=0,found=0,golds=0;
@@ -96,7 +109,7 @@ function buildLevel(){
   orbs.forEach(o=>scene.remove(o));orbs=[];const R=rnd(level*977),n=7+level*2;
   for(let i=0;i<n;i++){let x,z;do{const a=R()*6.283,r=5+R()*30;x=Math.cos(a)*r;z=Math.sin(a)*r;}while(Math.hypot(x-TX,z-TZ)<4);
     addOrb(x,0.9+R()*Math.min(4.6,1+level*1.2),z,false);}
-  addOrb(TX,18.3,TZ,true);found=0;total=n;
+  addOrb(TX,18.3,TZ,true);addOrb(TX+1.8,8.0,TZ-1.8,false);found=0;total=n+1;
 }
 buildLevel();
 
@@ -110,7 +123,7 @@ function panel(w,h,pw,ph,draw){
 const board=panel(1.9,0.95,512,256,(x,w)=>{
   x.fillStyle='rgba(31,58,38,0.92)';x.fillRect(0,0,w,256);x.textAlign='center';x.fillStyle='#ffd36a';x.font=FONT(40);x.fillText('Canopy Run',w/2,56);
   x.fillStyle='#e8f1e4';x.font=FONT(23);
-  ['Swing your arms and push off the ground','and the tree with your hands.','Slam your hands down to jump.','Right thumbstick up or down raises or','lowers the ground to suit you.'].forEach((t,i)=>x.fillText(t,w/2,102+i*34));
+  ['Swing your arms and push off the ground','and the tree with your hands.','One hand down to jump. Find the treehouse.','Right thumbstick up or down raises or','lowers the ground to suit you.'].forEach((t,i)=>x.fillText(t,w/2,102+i*34));
 });
 board.position.set(0,1.7,-2.6);scene.add(board);
 let hgt=0,spd=0,bestH=0,toast='',toastT=0,key='';
@@ -142,8 +155,8 @@ function beep(f,d,type,v){try{ac=ac||new(window.AudioContext||window.webkitAudio
 function buzz(h,a,ms){try{h.src.gamepad.hapticActuators[0].pulse(Math.min(1,a),ms);}catch(e){}}
 
 // Collisions: returns true when p is within r of a surface and fills o with the push that resolves it
-const vel=new V(),out=new V(),tmp=new V(),tmp2=new V(),sw=new V(),hw=new V(),sv=new V();
-let trackFloor=0,raise=0.7,prevF=0,wasContact=false,grounded=true,clearT=0;
+const vel=new V(),out=new V(),tmp=new V(),tmp2=new V(),sw=new V(),hw=new V(),sv=new V(),mv=new V();
+let trackFloor=0,raise=0.7,prevF=0,wasContact=false,grounded=true,clearT=0,jumpVy=0,jumpT=0;
 function pushOut(p,r,o){
   o.set(0,0,0);let t=false;
   if(p.y<r){o.y+=r-p.y;t=true;}
@@ -171,12 +184,12 @@ function step(dt){
   for(const h of hands){
     if(!h.on)continue;const l=h.grip.position;
     if(!h.init){h.prev.copy(l);h.v.set(0,0,0);h.init=true;h.touch=false;}
-    tmp2.copy(l).sub(h.prev);const sp=tmp2.length()/dt;h.v.lerp(tmp2.divideScalar(dt),0.5);
+    mv.copy(l).sub(h.prev);const sp=mv.length()/dt;h.v.lerp(tmp2.copy(mv).divideScalar(dt),0.5);
     hw.copy(l).add(rig.position);
-    if(pushOut(hw,0.13,out)){
+    if(pushOut(hw,0.115,out)&&!(out.lengthSq()>1e-8&&mv.dot(out)>0.003*Math.sqrt(out.lengthSq()))){
       if(h.touch){tmp2.copy(h.prev).sub(l);rig.position.add(tmp2);hw.add(tmp2);}   // planted: the hand stays put, the body moves
       if(pushOut(hw,0.1,out))rig.position.add(out);
-      if(!h.touch){buzz(h,sp/4,40);beep(90+Math.min(sp,6)*10,0.08,'sine',Math.min(0.25,0.04+sp*0.03));}
+      if(!h.touch){buzz(h,sp/4,40);beep(90+Math.min(sp,6)*10,0.08,'sine',Math.min(0.25,0.04+sp*0.03));if(h.v.y<-0.8){jumpVy=Math.min(8,-h.v.y*1.5);jumpT=0.15;}}
       h.touch=true;contact=true;nt++;sv.add(h.v);
     }else h.touch=false;
     h.prev.copy(l);
@@ -194,12 +207,12 @@ function step(dt){
   }
   
   // Launch: hand speed at contact becomes body speed, released with a boost
-  if(contact)vel.lerp(sv.multiplyScalar(-1/nt),0.7);
+  if(contact){vel.lerp(sv.multiplyScalar(-1/nt),0.7);if(jumpT>0)vel.y=Math.max(vel.y,jumpVy);}
   else{
-    if(wasContact){vel.x*=1.3;vel.z*=1.3;vel.y*=1.6;}
+    if(wasContact){vel.x*=1.15;vel.z*=1.15;vel.y*=1.2;if(jumpT>0)vel.y=Math.max(vel.y,jumpVy);}
     vel.y-=9*dt;rig.position.addScaledVector(vel,dt);
   }
-  wasContact=contact;if(vel.length()>12)vel.setLength(12);
+  wasContact=contact;if(jumpT>0)jumpT-=dt;if(vel.length()>12)vel.setLength(12);
   // Standing on the ground, branches and trunk top
   const hd=camera.position,fx=rig.position.x+hd.x,fz=rig.position.z+hd.z,F=rig.position.y+trackFloor+raise;let g=0;
   for(const b of boxes)if(fx>b.min.x-0.2&&fx<b.max.x+0.2&&fz>b.min.z-0.2&&fz<b.max.z+0.2&&prevF>=b.max.y-0.1&&F<b.max.y)g=Math.max(g,b.max.y);
