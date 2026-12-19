@@ -32,7 +32,7 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 <canvas id="c"></canvas>
 <div id="ui"><div id="card">
 <h1>Canopy Run</h1>
-<p>Free roam. Swing your arms and push off the ground, the trunk and the branches with your hands. Slam a hand down to jump. You start in a cave: turn around to pick your hand color and type your name. Collect the orbs, run up the ramp, visit the treehouse and climb to the golden orb.</p>
+<p>Free roam. Swing your arms and push off the ground, the trunk and the branches with your hands. Slam a hand down to jump. You start in a cave: turn around to pick your hand color and type your name. Collect the orbs, run up the ramp, visit the treehouse, shoot hoops, play infection tag, or ride the snowboard run down the snowy mountain.</p>
 <button id="vr" disabled>Checking VR…</button>
 <div id="mp" style="margin-top:12px"><p style="margin:0 0 6px;font-weight:700">Play with friends (up to 4)</p>
 <input id="room" maxlength="4" placeholder="Room code" autocapitalize="characters" autocomplete="off" style="font:inherit;padding:9px 10px;border-radius:10px;border:2px solid var(--muted);background:transparent;color:var(--ink);width:7.5em;text-transform:uppercase">
@@ -74,7 +74,7 @@ const TX=0,TZ=-12,TH=12;
  const im=new THREE.InstancedMesh(g,new THREE.MeshStandardMaterial({roughness:1}),N),d=new THREE.Object3D(),c=new THREE.Color();
  for(let i=0;i<N;i++){const a=Math.random()*6.283,r=2+Math.sqrt(Math.random())*55,x=Math.cos(a)*r,z=Math.sin(a)*r;
   d.position.set(x,0,z);d.rotation.set((Math.random()-0.5)*0.4,Math.random()*6.28,(Math.random()-0.5)*0.4);
-  d.scale.setScalar(Math.hypot(x-TX,z-TZ)<1.8||(Math.abs(x)<6&&z>6&&z<18)?0.001:0.7+Math.random()*1.1);d.updateMatrix();im.setMatrixAt(i,d.matrix);
+  d.scale.setScalar(Math.hypot(x-TX,z-TZ)<1.8||(Math.abs(x)<6&&z>6&&z<18)||(x<-28&&z<12)||(x>-19&&x<-9&&z>-9.5&&z<3.5)?0.001:0.7+Math.random()*1.1);d.updateMatrix();im.setMatrixAt(i,d.matrix);
   im.setColorAt(i,c.setHSL(0.24+Math.random()*0.07,0.55,0.25+Math.random()*0.2));}
  scene.add(im);}
 
@@ -123,7 +123,7 @@ let handColor=0xe0803a,pname='';try{handColor=+localStorage.getItem('cr-col')||h
  scene.add(new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:0xb58b55,roughness:0.9,side:THREE.DoubleSide,flatShading:true})));
  ramps.push({x0:x0,x1:x1,zl:zl,zh:zh,h:h});boxes.push({min:new V(x0,0,zh-0.3),max:new V(x1,h,zh)});
 }
-[[-12,-2,4],[-18,-14,5],[-8,-26,4.5],[18,-20,5.5],[24,-6,4],[-24,8,5]].forEach((t,i)=>{
+[[-26,-2,4],[-18,-14,5],[-8,-26,4.5],[18,-20,5.5],[24,-6,4],[-24,8,5]].forEach((t,i)=>{
   const m=new THREE.Mesh(new THREE.CylinderGeometry(0.28,0.4,t[2],8),bark);m.position.set(t[0],t[2]/2,t[1]);scene.add(m);
   cyls.push({x:t[0],z:t[1],r:0.4,h:t[2]});
   const l=new THREE.Mesh(new THREE.IcosahedronGeometry(1.7,1),leaf[i%3]);l.position.set(t[0],t[2]+0.9,t[1]);scene.add(l);
@@ -156,11 +156,13 @@ const board=panel(1.9,0.95,512,256,(x,w)=>{
 });
 board.position.set(-4.95,1.4,12);board.rotation.y=Math.PI/2;scene.add(board);
 let hgt=0,spd=0,bestH=0,toast='',toastT=0,key='';
+const tag={on:false,inf:{},left:0,msg:''};let hoopScore=0;
+function myKey(){return net.role==='host'?'host':(net.peer?net.peer.id:'');}
 const wrist=panel(0.2,0.1,256,128,(x,w)=>{
   x.fillStyle='rgba(31,58,38,0.92)';x.fillRect(0,0,w,128);x.textAlign='center';x.fillStyle='#ffd36a';x.font=FONT(34);
   x.fillText('Level '+level+'  '+found+'/'+total,w/2,44);x.fillStyle='#e8f1e4';x.font=FONT(28);
   x.fillText(hgt.toFixed(1)+' m   '+spd.toFixed(1)+' m/s',w/2,84);x.font=FONT(20);
-  x.fillText(toast||((pname?pname+'  ·  ':'')+'Gold '+golds+'  ·  '+bestH.toFixed(1)+' m'),w/2,114,236);
+  x.fillText(toast||(tag.on?('Tag '+Math.ceil(tag.left)+'s  ·  '+(tag.inf[myKey()]?'INFECTED':'run!')):((pname?pname+'  ·  ':'')+'Gold '+golds+'  ·  '+bestH.toFixed(1)+' m')),w/2,114,236);
 });
 wrist.rotation.x=-Math.PI/2;wrist.position.set(0,0.07,0.02);
 
@@ -228,7 +230,7 @@ function buzz(h,a,ms){try{h.src.gamepad.hapticActuators[0].pulse(Math.min(1,a),m
 
 // Collisions: returns true when p is within r of a surface and fills o with the push that resolves it
 const vel=new V(),out=new V(),tmp=new V(),tmp2=new V(),sw=new V(),hw=new V(),sv=new V(),mv=new V();
-let trackFloor=0,raise=0.7,prevF=0,wasContact=false,grounded=true,clearT=0,jumpVy=0,jumpT=0;
+let trackFloor=0,raise=0.7,prevF=0,wasContact=false,grounded=true,clearT=0,jumpVy=0,jumpT=0,boarding=false,snowRp=null;
 function pushOut(p,r,o){
   o.set(0,0,0);let t=false;
   if(p.y<r){o.y+=r-p.y;t=true;}
@@ -278,7 +280,9 @@ function step(dt){
     if(h.src.handedness==='right'){const ry=gp.axes[3]||gp.axes[1]||0;if(Math.abs(ry)>0.3)setRaise(-ry*0.5*dt);}
     const yb=!!(gp.buttons[5]&&gp.buttons[5].pressed);if(yb&&!h.b)respawn();h.b=yb;
     const sb=!!(gp.buttons[3]&&gp.buttons[3].pressed);if(sb&&!h.sb)toggleMute();h.sb=sb;
-    if(h.src.handedness==='left'&&grounded&&!contact){
+    const ab=!!(gp.buttons[4]&&gp.buttons[4].pressed);if(ab&&!h.a)toggleBoard();h.a=ab;
+    h.sq=!!(gp.buttons[1]&&gp.buttons[1].pressed);
+    if(h.src.handedness==='left'&&grounded&&!contact&&!boarding){
       const ax=gp.axes[2]||gp.axes[0]||0,ay=gp.axes[3]||gp.axes[1]||0;
       if(Math.hypot(ax,ay)>0.2){const yaw=new THREE.Euler().setFromQuaternion(camera.quaternion,'YXZ').y;
         rig.position.x+=(-Math.sin(yaw)*-ay+Math.cos(yaw)*ax)*3*dt;rig.position.z+=(-Math.cos(yaw)*-ay-Math.sin(yaw)*ax)*3*dt;}
@@ -291,15 +295,21 @@ function step(dt){
     if(wasContact){vel.x*=0.95;vel.z*=0.95;vel.y*=1.0;if(jumpT>0)vel.y=Math.max(vel.y,jumpVy);}
     vel.y-=9*dt;rig.position.addScaledVector(vel,dt);
   }
-  wasContact=contact;if(jumpT>0)jumpT-=dt;if(vel.length()>9)vel.setLength(9);
+  wasContact=contact;if(jumpT>0)jumpT-=dt;const vm=boarding?18:9;if(vel.length()>vm)vel.setLength(vm);
   // Standing on the ground, branches and trunk top
   const hd=camera.position,fx=rig.position.x+hd.x,fz=rig.position.z+hd.z,F=rig.position.y+trackFloor+raise;let g=0;
   for(const b of boxes)if(fx>b.min.x-0.2&&fx<b.max.x+0.2&&fz>b.min.z-0.2&&fz<b.max.z+0.2&&prevF>=b.max.y-0.1&&F<b.max.y)g=Math.max(g,b.max.y);
   for(const c of cyls)if(Math.hypot(fx-c.x,fz-c.z)<c.r+0.2&&prevF>=c.h-0.1&&F<c.h)g=Math.max(g,c.h);
-  for(const rp of ramps)if(fx>rp.x0-0.2&&fx<rp.x1+0.2&&fz>Math.min(rp.zl,rp.zh)&&fz<Math.max(rp.zl,rp.zh)){const s=rp.h*(fz-rp.zl)/(rp.zh-rp.zl);if(prevF>=s-0.2&&F<s)g=Math.max(g,s);}
+  snowRp=null;
+  for(const rp of ramps)if(fx>rp.x0-0.2&&fx<rp.x1+0.2&&fz>Math.min(rp.zl,rp.zh)&&fz<Math.max(rp.zl,rp.zh)){const s=rp.h*(fz-rp.zl)/(rp.zh-rp.zl);if(prevF>=s-0.2&&F<s)g=Math.max(g,s);if(rp.snow&&F<=s+0.15)snowRp=rp;}
   if(F<g){rig.position.y=g-trackFloor-raise;if(vel.y<0)vel.y=0;}
   grounded=rig.position.y+trackFloor+raise<=g+0.03&&!contact;
-  if(grounded){const f=Math.exp(-8*dt);vel.x*=f;vel.z*=f;}
+  if(boarding&&snowRp&&!contact){
+    const rp=snowRp,k=rp.h/Math.abs(rp.zh-rp.zl),dz=Math.sign(rp.zl-rp.zh);vel.z+=dz*9*k/(1+k*k)*dt;
+    const ls=leftStick();
+    if(Math.abs(ls[0])>0.15&&Math.hypot(vel.x,vel.z)>1){const b=-ls[0]*1.3*dt,c=Math.cos(b),s2=Math.sin(b),vx=vel.x*c+vel.z*s2;vel.z=-vel.x*s2+vel.z*c;vel.x=vx;}
+  }
+  if(grounded){const f=Math.exp((boarding&&snowRp?-0.15:-8)*dt);vel.x*=f;vel.z*=f;}
   prevF=rig.position.y+trackFloor+raise;
   // Keep the head out of the tree and the ground
   hw.copy(hd).add(rig.position);
@@ -316,9 +326,138 @@ function step(dt){
   });
   if(found>=total&&!clearT){clearT=2.5;toast='Level '+level+' clear!';toastT=2.5;beep(880,0.4);}
   if(clearT>0){clearT-=dt;if(clearT<=0){clearT=0;level++;buildLevel();}}
-  uiStep();hgt=F;spd=vel.length();bestH=Math.max(bestH,F);
+  uiStep();activityStep(dt);hgt=F;spd=vel.length();bestH=Math.max(bestH,F);
   if(toastT>0){toastT-=dt;if(toastT<=0)toast='';}
   if(wind)wind.gain.value=Math.min(spd/12,1)*0.18;
+}
+// More activities: basketball, infection tag and a snowboard run
+let sbRows=[{n:'You',s:0}],sbKey='',tgKey='',actT=0;
+const BH={x:-14,z:-8},RIM={x:-14,y:3.05,z:-7.5,r:0.32},SN={x0:-50,x1:-36,zl:-6,zh:-86,h:26};
+// Basketball court, hoop and scoreboard
+{const court=new THREE.Mesh(new THREE.PlaneGeometry(9,12),std(0xb8693a,0.9));court.rotation.x=-Math.PI/2;court.position.set(BH.x,0.03,-3);scene.add(court);
+ const pole=new THREE.Mesh(new THREE.CylinderGeometry(0.1,0.12,3.6,10),std(0x555a60,0.6));pole.position.set(BH.x,1.8,BH.z-0.6);scene.add(pole);
+ const bb=new THREE.Mesh(new THREE.BoxGeometry(1.9,1.2,0.08),std(0xffffff,0.3));bb.position.set(BH.x,3.55,BH.z);scene.add(bb);
+ const rim=new THREE.Mesh(new THREE.TorusGeometry(RIM.r,0.02,8,24),std(0xe8561f,0.4));rim.rotation.x=Math.PI/2;rim.position.set(RIM.x,RIM.y,RIM.z);scene.add(rim);
+ const net2=new THREE.Mesh(new THREE.CylinderGeometry(RIM.r,RIM.r*0.6,0.4,12,1,true),new THREE.MeshBasicMaterial({color:0xffffff,wireframe:true}));net2.position.set(RIM.x,RIM.y-0.2,RIM.z);scene.add(net2);
+ const post=new THREE.Mesh(new THREE.CylinderGeometry(0.08,0.08,2.4,8),std(0x555a60,0.6));post.position.set(-9,1.2,-3);scene.add(post);
+}
+const scoreBoard=panel(2.4,1.5,480,300,(x,w)=>{x.fillStyle='#14202b';x.fillRect(0,0,w,300);x.fillStyle='#ffd36a';x.textAlign='center';x.font=FONT(46);x.fillText('HOOPS',w/2,56);x.font=FONT(34);
+  sbRows.forEach((r,i)=>{x.textAlign='left';x.fillStyle='#e8f1e4';x.fillText(String(r.n).slice(0,10),30,116+i*46,280);x.textAlign='right';x.fillStyle='#ffd36a';x.fillText(String(r.s),w-30,116+i*46);});});
+scoreBoard.position.set(-9,2.6,-3);scoreBoard.rotation.y=-Math.PI/2;scene.add(scoreBoard);
+const bc=document.createElement('canvas');bc.width=bc.height=128;const bx=bc.getContext('2d');bx.fillStyle='#e8651f';bx.fillRect(0,0,128,128);bx.strokeStyle='#1a1a1a';bx.lineWidth=4;bx.beginPath();bx.moveTo(0,64);bx.lineTo(128,64);bx.moveTo(64,0);bx.lineTo(64,128);bx.stroke();
+const ballM=new THREE.Mesh(new THREE.SphereGeometry(0.12,16,12),new THREE.MeshStandardMaterial({map:new THREE.CanvasTexture(bc),roughness:0.7}));scene.add(ballM);
+const ball={p:new V(-14,0.5,-1.5),v:new V(),held:null,idle:0,last:0};
+function ballStep(dt,now){
+  for(const h of hands){
+    if(!h.on)continue;hw.copy(h.grip.position).add(rig.position);
+    if(h.sq&&!h.sqp&&!ball.held&&hw.distanceTo(ball.p)<0.3)ball.held=h;
+    if(!h.sq&&ball.held===h){ball.held=null;ball.v.copy(h.v).add(vel).multiplyScalar(2);if(ball.v.length()>14)ball.v.setLength(14);}
+    h.sqp=h.sq;
+  }
+  if(ball.held){hw.copy(ball.held.grip.position).add(rig.position);ball.p.copy(hw);ball.v.set(0,0,0);}
+  else{
+    const op=ball.p.y;ball.v.y-=9.8*dt;ball.p.addScaledVector(ball.v,dt);
+    if(ball.p.y<0.12){ball.p.y=0.12;if(ball.v.y<0){if(ball.v.y<-1.5)beep(110,0.06,'sine',0.12);ball.v.y*=-0.72;}ball.v.x*=0.985;ball.v.z*=0.985;}
+    if(Math.abs(ball.p.x-BH.x)<0.95&&ball.p.y>2.95&&ball.p.y<4.15){const bz=ball.p.z-BH.z;if(Math.abs(bz)<0.16){ball.p.z=BH.z+(bz<0?-0.16:0.16);ball.v.z*=-0.6;}}
+    const dx=ball.p.x-RIM.x,dz2=ball.p.z-RIM.z,rr=Math.hypot(dx,dz2),dy=ball.p.y-RIM.y,dd=Math.hypot(rr-RIM.r,dy);
+    if(dd<0.14&&dd>1e-4&&rr>1e-4){
+      const nx=(rr-RIM.r)*dx/rr/dd,ny=dy/dd,nz=(rr-RIM.r)*dz2/rr/dd,dn=ball.v.x*nx+ball.v.y*ny+ball.v.z*nz;
+      if(dn<0){ball.v.x-=1.6*dn*nx;ball.v.y-=1.6*dn*ny;ball.v.z-=1.6*dn*nz;beep(300,0.05,'triangle',0.1);}
+      ball.p.x+=nx*(0.14-dd);ball.p.y+=ny*(0.14-dd);ball.p.z+=nz*(0.14-dd);
+    }
+    if(op>RIM.y&&ball.p.y<=RIM.y&&ball.v.y<0&&rr<RIM.r-0.04&&now-ball.last>800){ball.last=now;hoopScore+=2;toast='Score! +2';toastT=2;beep(880,0.15);beep(1180,0.25);hands.forEach(h=>buzz(h,0.7,60));}
+    ball.idle=(ball.p.y<0.2&&ball.v.length()<0.6)?ball.idle+dt:0;
+    if(ball.idle>10||ball.p.distanceTo(rig.position)>90){ball.p.set(-14,0.5,-1.5);ball.v.set(0,0,0);ball.idle=0;}
+  }
+  ballM.position.copy(ball.p);
+}
+// Snowy mountain with a snowboard run
+{const snow=new THREE.MeshStandardMaterial({color:0xf4f8ff,roughness:0.6,side:THREE.DoubleSide,flatShading:true});
+ const A=[SN.x0,0,SN.zl],B=[SN.x1,0,SN.zl],C=[SN.x1,0,SN.zh],D=[SN.x0,0,SN.zh],E=[SN.x0,SN.h,SN.zh],F=[SN.x1,SN.h,SN.zh],p=[];
+ [[A,B,F],[A,F,E],[D,E,F],[D,F,C],[A,D,C],[A,C,B],[A,E,D],[B,C,F]].forEach(t=>t.forEach(v=>p.push(v[0],v[1],v[2])));
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.computeVertexNormals();scene.add(new THREE.Mesh(g,snow));
+ ramps.push({x0:SN.x0,x1:SN.x1,zl:SN.zl,zh:SN.zh,h:SN.h,snow:true});boxes.push({min:new V(SN.x0,0,SN.zh-0.3),max:new V(SN.x1,SN.h,SN.zh)});
+ const base=new THREE.Mesh(new THREE.CircleGeometry(22,32),snow);base.rotation.x=-Math.PI/2;base.position.set(-43,0.03,2);scene.add(base);
+ const peak=new THREE.Mesh(new THREE.ConeGeometry(28,70,8),std(0xeef3fa,0.7));peak.position.set(-43,35,-100);scene.add(peak);
+ for(let i=0;i<14;i++){const x=-43+(Math.random()-0.5)*50,z=-20+Math.random()*30;if(x>-51&&x<-35&&z<-4)continue;const t=new THREE.Mesh(new THREE.ConeGeometry(1.6,5,7),std(0xdfe9ee,0.9));t.position.set(x,2.5,z);scene.add(t);}
+}
+const liftInfo=panel(2.6,1.1,520,220,(x,w)=>{x.fillStyle='#0f2f4a';x.fillRect(0,0,w,220);x.fillStyle='#e8f4ff';x.textAlign='center';x.font=FONT(40);x.fillText('Snowboard run',w/2,56);x.font=FONT(26);
+  ['Press A or X to put on your snowboard.','Left stick steers. Y or B goes back to the cave.'].forEach((t,i)=>x.fillText(t,w/2,110+i*40,500));});
+liftInfo.position.set(-43,2.0,0);scene.add(liftInfo);
+const liftBtn=panel(2.0,0.5,400,100,(x,w)=>{x.fillStyle='#1f7a4a';x.fillRect(0,0,w,100);x.fillStyle='#ffffff';x.textAlign='center';x.font=FONT(32);x.fillText('Ride to the top',w/2,64);});
+liftBtn.position.set(-43,0.95,0);scene.add(liftBtn);
+const boardM=new THREE.Mesh(new THREE.BoxGeometry(0.3,0.05,1.5),std(0xd6402f,0.5));boardM.visible=false;scene.add(boardM);
+const SF=new Float32Array(2100);for(let i=0;i<700;i++){SF[i*3]=(Math.random()-0.5)*40;SF[i*3+1]=Math.random()*20;SF[i*3+2]=(Math.random()-0.5)*40;}
+const sfG=new THREE.BufferGeometry();sfG.setAttribute('position',new THREE.BufferAttribute(SF,3));
+const snowfall=new THREE.Points(sfG,new THREE.PointsMaterial({color:0xffffff,size:0.08,transparent:true,opacity:0.9}));snowfall.visible=false;snowfall.frustumCulled=false;scene.add(snowfall);
+function leftStick(){for(const h of hands){const gp=h.on&&h.src&&h.src.gamepad;if(gp&&h.src.handedness==='left')return[gp.axes[2]||gp.axes[0]||0,gp.axes[3]||gp.axes[1]||0];}return[0,0];}
+function toggleBoard(){boarding=!boarding;boardM.visible=boarding;toast=boarding?'Snowboard on':'Snowboard off';toastT=2;beep(boarding?700:400,0.1);}
+function rideUp(){const x=-43,z=-82,s=SN.h*(z-SN.zl)/(SN.zh-SN.zl);rig.position.set(x,s-trackFloor-raise+0.05,z);prevF=s+0.05;vel.set(0,0,0);toast='Top of the mountain!';toastT=2;beep(700,0.3);}
+function boardStep(dt){
+  const hd=camera.position;boardM.visible=boarding;
+  if(boarding){
+    const F=rig.position.y+trackFloor+raise,sp=Math.hypot(vel.x,vel.z);
+    const yaw=sp>1.2?Math.atan2(-vel.x,-vel.z):new THREE.Euler().setFromQuaternion(camera.quaternion,'YXZ').y;
+    const pitch=snowRp?Math.atan(snowRp.h/Math.abs(snowRp.zh-snowRp.zl))*Math.cos(yaw):0;
+    boardM.position.set(rig.position.x+hd.x,F+0.03,rig.position.z+hd.z);boardM.rotation.set(pitch,yaw,0,'YXZ');
+  }
+  const px=rig.position.x+hd.x;snowfall.visible=px<-22;
+  if(snowfall.visible){const a=sfG.attributes.position.array;for(let i=0;i<700;i++){a[i*3+1]-=2.2*dt;if(a[i*3+1]<0)a[i*3+1]+=20;}sfG.attributes.position.needsUpdate=true;snowfall.position.set(px,rig.position.y+hd.y-10,rig.position.z+hd.z);}
+}
+// Infection tag: the host decides who is infected, infected players turn white
+const tagBtn=panel(2.2,0.5,440,100,(x,w,h)=>{x.fillStyle=tag.on?'#a8452f':'#1f3a26';x.fillRect(0,0,w,h);x.fillStyle='#e8f1e4';x.textAlign='center';x.font=FONT(30);
+  x.fillText(tag.on?('Infection tag  '+Math.ceil(tag.left)+'s'):(tag.msg||'Touch to start infection tag'),w/2,62,420);});
+tagBtn.position.set(-2.6,1.65,BZ);tagBtn.rotation.y=Math.PI;scene.add(tagBtn);
+function allKeys(){const k=[];if(net.role==='host')k.push('host');for(const id in remote)k.push(id);return k;}
+function tagPack(){return{on:tag.on,inf:Object.keys(tag.inf),left:Math.round(tag.left),msg:tag.msg};}
+function tagApply(g){
+  const was=tag.on;tag.on=g.on;tag.inf={};g.inf.forEach(id=>{tag.inf[id]=true;});tag.left=g.left;
+  if(g.msg&&g.msg!==tag.msg){toast=g.msg;toastT=5;}tag.msg=g.msg;
+  if(!was&&g.on){toast='Infection tag started!';toastT=3;beep(500,0.3);}
+}
+function tagStart(){
+  const ks=allKeys();if(net.role!=='host'||ks.length<2){toast='Need 2 or more players in a room';toastT=3;return;}
+  tag.on=true;tag.msg='';tag.inf={};tag.inf[ks[Math.random()*ks.length|0]]=true;tag.left=90;toast='Infection tag started!';toastT=3;beep(500,0.3);
+}
+function tagEnd(msg){tag.on=false;tag.msg=msg;toast=msg;toastT=5;beep(660,0.5);}
+function tagPress(){
+  if(tag.on){toast='A round is already running';toastT=2;return;}
+  if(net.role==='host')tagStart();
+  else if(net.role==='client'&&net.hostConn&&net.hostConn.open)net.hostConn.send({t:'tagreq'});
+  else{toast='Host or join a room first';toastT=3;}
+}
+function tagCheck(){
+  const ps=[{id:'host',s:myState()}];for(const id in remote)if(remote[id].h)ps.push({id:id,s:remote[id]});
+  Object.keys(tag.inf).forEach(id=>{if(!ps.some(p=>p.id===id))delete tag.inf[id];});
+  if(!Object.keys(tag.inf).length){tagEnd('Round cancelled');return;}
+  ps.forEach(a=>{if(!tag.inf[a.id])return;[a.s.l,a.s.r].forEach(p=>{if(!p)return;ps.forEach(b=>{if(tag.inf[b.id])return;
+    if(Math.hypot(p[0]-b.s.h[0],p[1]-(b.s.h[1]-0.25),p[2]-b.s.h[2])<0.55)tag.inf[b.id]=true;});});});
+  if(ps.every(p=>tag.inf[p.id]))tagEnd('Everyone is infected!');
+}
+function refreshPanels(){
+  sbRows=[{n:pname||'You',s:hoopScore}];for(const id in remote){const r=remote[id];sbRows.push({n:r.n||'Player',s:r.p||0});}
+  sbRows=sbRows.slice(0,4);
+  const k=sbRows.map(r=>r.n+r.s).join('|');if(k!==sbKey){sbKey=k;scoreBoard.redraw();}
+  const k2=tag.on+'|'+Math.ceil(tag.left)+'|'+tag.msg;if(k2!==tgKey){tgKey=k2;tagBtn.redraw();}
+}
+function activityStep(dt){
+  const now=performance.now();
+  ballStep(dt,now);boardStep(dt);
+  for(const h of hands){
+    if(!h.on)continue;hw.copy(h.grip.position).add(rig.position);let id=null;
+    if(Math.abs(hw.z-BZ)<0.16&&Math.abs(hw.x+2.6)<1.1&&Math.abs(hw.y-1.65)<0.25)id='tg';
+    else if(Math.abs(hw.z)<0.2&&Math.abs(hw.x+43)<1.0&&Math.abs(hw.y-0.95)<0.3)id='lift';
+    if(id&&id!==h.act){if(id==='tg')tagPress();else rideUp();buzz(h,0.5,30);}
+    h.act=id;
+  }
+  if(net.role==='host'&&tag.on){
+    tag.left-=dt;tag.chk=(tag.chk||0)+dt;if(tag.chk>0.1){tag.chk=0;tagCheck();}
+    if(tag.on&&tag.left<=0)tagEnd('Time is up: survivors win!');
+  }else if(net.role==='client'&&tag.on)tag.left=Math.max(0,tag.left-dt);
+  const inf=tag.on&&!!tag.inf[myKey()];
+  hands.forEach(h=>h.mesh.material.color.setHex(inf?0xffffff:handColor));
+  if(inf&&!tag.wasInf){toast='You are infected!';toastT=3;beep(180,0.4,'sawtooth');}tag.wasInf=inf;
+  actT+=dt;if(actT>0.25){actT=0;refreshPanels();}
 }
 // Multiplayer: peer-to-peer rooms. The host relays everyone's position to the others (up to 4 players).
 const net={peer:null,role:null,code:'',conns:{},calls:{},hostConn:null,t:0,k:''},voices={},avatars={},remote={},qt=new THREE.Quaternion();
@@ -332,20 +471,21 @@ function r3(v){return[+v.x.toFixed(3),+v.y.toFixed(3),+v.z.toFixed(3)];}
 function myState(){
   const hp=camera.position.clone().add(rig.position),q=camera.quaternion;
   const hd=hands.map(h=>h.on?r3(h.grip.position.clone().add(rig.position)):null);
-  return{n:pname,c:handColor,h:r3(hp).concat([+q.x.toFixed(3),+q.y.toFixed(3),+q.z.toFixed(3),+q.w.toFixed(3)]),l:hd[0],r:hd[1]};
+  return{n:pname,c:handColor,h:r3(hp).concat([+q.x.toFixed(3),+q.y.toFixed(3),+q.z.toFixed(3),+q.w.toFixed(3)]),l:hd[0],r:hd[1],p:hoopScore};
 }
-function strip(s){return{n:s.n,c:s.c,h:s.h,l:s.l,r:s.r};}
+function strip(s){return{n:s.n,c:s.c,h:s.h,l:s.l,r:s.r,p:s.p};}
 function dropRemote(id){const a=avatars[id];if(a){scene.remove(a.g);scene.remove(a.body);scene.remove(a.ha);scene.remove(a.hb);scene.remove(a.tag);delete avatars[id];}delete remote[id];}
 function onData(from,d){
   if(!d)return;
   if(d.t==='s'&&net.role==='host'){remote[from]=Object.assign(remote[from]||{},d.s,{ts:performance.now()});}
-  else if(d.t==='all'&&net.role==='client'){const seen={};d.p.forEach(p=>{seen[p.id]=1;remote[p.id]=Object.assign(remote[p.id]||{},p.s,{ts:performance.now()});});Object.keys(remote).forEach(id=>{if(!seen[id])dropRemote(id);});}
+  else if(d.t==='all'&&net.role==='client'){if(d.g)tagApply(d.g);const seen={};d.p.forEach(p=>{seen[p.id]=1;remote[p.id]=Object.assign(remote[p.id]||{},p.s,{ts:performance.now()});});Object.keys(remote).forEach(id=>{if(!seen[id])dropRemote(id);});}
+  else if(d.t==='tagreq'&&net.role==='host')tagStart();
   else if(d.t==='full')say('That room is full.');
 }
 function netTick(dt){
   net.t+=dt;if(net.t<1/15||!net.role)return;net.t=0;ensureCalls();const me=myState();
   if(net.role==='client'){if(net.hostConn&&net.hostConn.open)net.hostConn.send({t:'s',s:me});}
-  else for(const id in net.conns){const c=net.conns[id];if(!c.open)continue;const p=[{id:'host',s:me}];for(const o in remote)if(o!==id)p.push({id:o,s:strip(remote[o])});c.send({t:'all',p:p});}
+  else for(const id in net.conns){const c=net.conns[id];if(!c.open)continue;const p=[{id:'host',s:me}];for(const o in remote)if(o!==id)p.push({id:o,s:strip(remote[o])});c.send({t:'all',p:p,g:tagPack()});}
 }
 function drawTag(a,n){const x=a.cv.getContext('2d');x.clearRect(0,0,256,64);x.fillStyle='rgba(31,58,38,0.85)';x.fillRect(0,8,256,48);x.fillStyle='#ffd36a';x.textAlign='center';x.font=FONT(32);x.fillText(n,128,44,240);a.tex.needsUpdate=true;}
 function mkAvatar(){
@@ -362,7 +502,7 @@ function netUpdate(dt){
   for(const id in remote){
     const r=remote[id];if(now-r.ts>4000){dropRemote(id);continue;}if(!r.h)continue;
     const a=avatars[id]||(avatars[id]=mkAvatar());
-    a.skin.color.setHex(r.c||0xe0803a);if(a.name!==r.n){a.name=r.n;drawTag(a,r.n||'Player');}
+    a.skin.color.setHex(tag.on&&tag.inf[id]?0xffffff:(r.c||0xe0803a));if(a.name!==r.n){a.name=r.n;drawTag(a,r.n||'Player');}
     tmp.set(r.h[0],r.h[1],r.h[2]);if(!a.init){a.hp.copy(tmp);a.q.set(r.h[3],r.h[4],r.h[5],r.h[6]);a.init=true;}
     a.hp.lerp(tmp,k);a.q.slerp(qt.set(r.h[3],r.h[4],r.h[5],r.h[6]),k);
     a.g.position.copy(a.hp);a.g.quaternion.copy(a.q);a.body.position.set(a.hp.x,a.hp.y-0.42,a.hp.z);a.tag.position.set(a.hp.x,a.hp.y+0.32,a.hp.z);
@@ -377,7 +517,7 @@ function netUpdate(dt){
   }
   const key=net.role+'|'+net.code+'|'+Object.keys(remote).length+'|'+muted;if(key!==net.k){net.k=key;roomPanel.redraw();}
 }
-function leave(){if(net.peer){try{net.peer.destroy();}catch(e){}}net.peer=null;net.role=null;net.code='';net.conns={};net.hostConn=null;Object.values(net.calls).forEach(c=>{try{c.close();}catch(e){}});net.calls={};Object.keys(voices).forEach(stopRemote);Object.keys(remote).forEach(dropRemote);}
+function leave(){if(net.peer){try{net.peer.destroy();}catch(e){}}net.peer=null;net.role=null;net.code='';net.conns={};net.hostConn=null;Object.values(net.calls).forEach(c=>{try{c.close();}catch(e){}});net.calls={};Object.keys(voices).forEach(stopRemote);Object.keys(remote).forEach(dropRemote);tag.on=false;tag.inf={};}
 // Voice chat: each pair of players opens an audio call, and each voice is placed where that player stands
 function getMic(){
   if(!micP)micP=(navigator.mediaDevices?navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}}):Promise.reject()).then(s=>{mic=s;return s;}).catch(()=>{
@@ -435,7 +575,7 @@ renderer.setAnimationLoop(()=>{
   const dt=Math.min(clock.getDelta(),0.05)||0.016;
   if(renderer.xr.isPresenting){step(dt);netTick(dt);}
   else{const a=performance.now()*0.00006;camera.position.set(Math.cos(a)*20,8,TZ+Math.sin(a)*20);camera.lookAt(0,6,TZ);orbs.forEach(o=>o.rotation.y+=0.03);}
-  const k=[level,found,golds,hgt.toFixed(1),spd.toFixed(1),toast,bestH.toFixed(1),pname].join('|');
+  const k=[level,found,golds,hgt.toFixed(1),spd.toFixed(1),toast,bestH.toFixed(1),pname,tag.on,Math.ceil(tag.left),Object.keys(tag.inf).join(),boarding].join('|');
   if(k!==key){key=k;wrist.redraw();}
   netUpdate(dt);renderer.render(scene,camera);
 });
