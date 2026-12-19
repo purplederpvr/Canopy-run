@@ -24,6 +24,7 @@ p{margin:0 0 10px}
 #note{color:var(--muted);font-size:13px;margin:8px 0 0}
 button{font:inherit;font-weight:700;border:0;border-radius:10px;padding:11px 18px;background:var(--accent);color:var(--on-accent);cursor:pointer}
 button:disabled{opacity:.55;cursor:default}
+.alt{background:transparent;color:var(--ink);border:2px solid var(--ink);padding:9px 14px}
 button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 </style>
 </head>
@@ -33,9 +34,14 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 <h1>Canopy Run</h1>
 <p>Free roam. Swing your arms and push off the ground, the trunk and the branches with your hands. Slam a hand down to jump. You start in a cave: turn around to pick your hand color and type your name. Collect the orbs, run up the ramp, visit the treehouse and climb to the golden orb.</p>
 <button id="vr" disabled>Checking VR…</button>
+<div id="mp" style="margin-top:12px"><p style="margin:0 0 6px;font-weight:700">Play with friends (up to 4)</p>
+<input id="room" maxlength="4" placeholder="Room code" autocapitalize="characters" autocomplete="off" style="font:inherit;padding:9px 10px;border-radius:10px;border:2px solid var(--muted);background:transparent;color:var(--ink);width:7.5em;text-transform:uppercase">
+<button id="host" class="alt">Host</button> <button id="join" class="alt">Join</button>
+<p id="mpstat" style="margin:6px 0 0;font-size:13px;color:var(--muted)">Tap Host to open a room. Friends type its code and tap Join.</p></div>
 <p id="note">Open this page in the Quest Browser and clear your play space first. On a normal screen you get a camera preview.</p>
 </div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script>
 const V=THREE.Vector3,canvas=document.getElementById('c'),HZ=0xcfe9f5;
 const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
@@ -313,14 +319,92 @@ function step(dt){
   if(toastT>0){toastT-=dt;if(toastT<=0)toast='';}
   if(wind)wind.gain.value=Math.min(spd/12,1)*0.18;
 }
+// Multiplayer: peer-to-peer rooms. The host relays everyone's position to the others (up to 4 players).
+const net={peer:null,role:null,code:'',conns:{},hostConn:null,t:0,k:''},avatars={},remote={},qt=new THREE.Quaternion();
+const mpRoom=document.getElementById('room'),mpStat=document.getElementById('mpstat'),CH='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const roomPanel=panel(2.4,0.5,480,100,(x,w)=>{x.fillStyle='#1f3a26';x.fillRect(0,0,w,100);x.fillStyle='#e8f1e4';x.textAlign='center';x.font=FONT(34);
+  const n=Object.keys(remote).length+1;x.fillText(net.role?('Room '+net.code+'  ·  '+n+' player'+(n>1?'s':'')):'Single player',w/2,64,450);});
+roomPanel.position.set(1.6,2.1,BZ);roomPanel.rotation.y=Math.PI;scene.add(roomPanel);
+function say(s){mpStat.textContent=s;}
+function r3(v){return[+v.x.toFixed(3),+v.y.toFixed(3),+v.z.toFixed(3)];}
+function myState(){
+  const hp=camera.position.clone().add(rig.position),q=camera.quaternion;
+  const hd=hands.map(h=>h.on?r3(h.grip.position.clone().add(rig.position)):null);
+  return{n:pname,c:handColor,h:r3(hp).concat([+q.x.toFixed(3),+q.y.toFixed(3),+q.z.toFixed(3),+q.w.toFixed(3)]),l:hd[0],r:hd[1]};
+}
+function strip(s){return{n:s.n,c:s.c,h:s.h,l:s.l,r:s.r};}
+function dropRemote(id){const a=avatars[id];if(a){scene.remove(a.g);scene.remove(a.body);scene.remove(a.ha);scene.remove(a.hb);scene.remove(a.tag);delete avatars[id];}delete remote[id];}
+function onData(from,d){
+  if(!d)return;
+  if(d.t==='s'&&net.role==='host'){remote[from]=Object.assign(remote[from]||{},d.s,{ts:performance.now()});}
+  else if(d.t==='all'&&net.role==='client'){const seen={};d.p.forEach(p=>{seen[p.id]=1;remote[p.id]=Object.assign(remote[p.id]||{},p.s,{ts:performance.now()});});Object.keys(remote).forEach(id=>{if(!seen[id])dropRemote(id);});}
+  else if(d.t==='full')say('That room is full.');
+}
+function netTick(dt){
+  net.t+=dt;if(net.t<1/15||!net.role)return;net.t=0;const me=myState();
+  if(net.role==='client'){if(net.hostConn&&net.hostConn.open)net.hostConn.send({t:'s',s:me});}
+  else for(const id in net.conns){const c=net.conns[id];if(!c.open)continue;const p=[{id:'host',s:me}];for(const o in remote)if(o!==id)p.push({id:o,s:strip(remote[o])});c.send({t:'all',p:p});}
+}
+function drawTag(a,n){const x=a.cv.getContext('2d');x.clearRect(0,0,256,64);x.fillStyle='rgba(31,58,38,0.85)';x.fillRect(0,8,256,48);x.fillStyle='#ffd36a';x.textAlign='center';x.font=FONT(32);x.fillText(n,128,44,240);a.tex.needsUpdate=true;}
+function mkAvatar(){
+  const skin=std(0xe0803a,0.7),g=new THREE.Group(),head=new THREE.Mesh(new THREE.SphereGeometry(0.14,16,12),skin),visor=new THREE.Mesh(new THREE.BoxGeometry(0.2,0.07,0.06),std(0x222222,0.4));
+  visor.position.set(0,0.02,-0.12);head.add(visor);g.add(head);
+  const body=new THREE.Mesh(new THREE.CylinderGeometry(0.1,0.17,0.55,10),skin),ha=new THREE.Mesh(new THREE.SphereGeometry(0.08,12,10),skin),hb=new THREE.Mesh(new THREE.SphereGeometry(0.08,12,10),skin);
+  const cv=document.createElement('canvas');cv.width=256;cv.height=64;const tex=new THREE.CanvasTexture(cv);
+  const tag=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true,depthTest:false}));tag.scale.set(0.8,0.2,1);
+  scene.add(g);scene.add(body);scene.add(ha);scene.add(hb);scene.add(tag);
+  return{g:g,body:body,ha:ha,hb:hb,tag:tag,skin:skin,cv:cv,tex:tex,name:null,hp:new V(),ca:new V(),cb:new V(),q:new THREE.Quaternion(),init:false,ia:false,ib:false};
+}
+function netUpdate(dt){
+  const now=performance.now(),k=1-Math.exp(-12*dt);
+  for(const id in remote){
+    const r=remote[id];if(now-r.ts>4000){dropRemote(id);continue;}if(!r.h)continue;
+    const a=avatars[id]||(avatars[id]=mkAvatar());
+    a.skin.color.setHex(r.c||0xe0803a);if(a.name!==r.n){a.name=r.n;drawTag(a,r.n||'Player');}
+    tmp.set(r.h[0],r.h[1],r.h[2]);if(!a.init){a.hp.copy(tmp);a.q.set(r.h[3],r.h[4],r.h[5],r.h[6]);a.init=true;}
+    a.hp.lerp(tmp,k);a.q.slerp(qt.set(r.h[3],r.h[4],r.h[5],r.h[6]),k);
+    a.g.position.copy(a.hp);a.g.quaternion.copy(a.q);a.body.position.set(a.hp.x,a.hp.y-0.42,a.hp.z);a.tag.position.set(a.hp.x,a.hp.y+0.32,a.hp.z);
+    if(r.l){tmp.set(r.l[0],r.l[1],r.l[2]);if(!a.ia){a.ca.copy(tmp);a.ia=true;}a.ca.lerp(tmp,k);a.ha.position.copy(a.ca);a.ha.visible=true;}else a.ha.visible=false;
+    if(r.r){tmp.set(r.r[0],r.r[1],r.r[2]);if(!a.ib){a.cb.copy(tmp);a.ib=true;}a.cb.lerp(tmp,k);a.hb.position.copy(a.cb);a.hb.visible=true;}else a.hb.visible=false;
+  }
+  const key=net.role+'|'+net.code+'|'+Object.keys(remote).length;if(key!==net.k){net.k=key;roomPanel.redraw();}
+}
+function leave(){if(net.peer){try{net.peer.destroy();}catch(e){}}net.peer=null;net.role=null;net.code='';net.conns={};net.hostConn=null;Object.keys(remote).forEach(dropRemote);}
+function hostRoom(tries){
+  if(typeof Peer==='undefined'){say('Couldn’t load the multiplayer library. Check your internet.');return;}
+  leave();let code='';for(let i=0;i<4;i++)code+=CH[Math.random()*CH.length|0];
+  const p=new Peer('canopyrun-'+code);net.peer=p;
+  p.on('open',()=>{net.role='host';net.code=code;mpRoom.value=code;say('Room '+code+' is open. Tell your friends this code, then tap Enter VR.');});
+  p.on('error',e=>{if(e.type==='unavailable-id'&&(tries||0)<5)hostRoom((tries||0)+1);else say('Couldn’t open a room ('+e.type+').');});
+  p.on('connection',c=>{
+    c.on('open',()=>{if(Object.keys(net.conns).length>=3){c.send({t:'full'});setTimeout(()=>c.close(),400);return;}net.conns[c.peer]=c;say('A friend joined the room.');});
+    c.on('data',d=>onData(c.peer,d));
+    c.on('close',()=>{delete net.conns[c.peer];dropRemote(c.peer);});
+  });
+}
+function joinRoom(){
+  if(typeof Peer==='undefined'){say('Couldn’t load the multiplayer library. Check your internet.');return;}
+  const code=mpRoom.value.trim().toUpperCase();if(code.length!==4){say('Type the 4-letter room code first.');return;}
+  leave();const p=new Peer();net.peer=p;
+  p.on('open',()=>{
+    const c=p.connect('canopyrun-'+code,{reliable:false});net.hostConn=c;
+    c.on('open',()=>{net.role='client';net.code=code;say('Joined room '+code+'. Tap Enter VR.');});
+    c.on('data',d=>onData('host',d));
+    c.on('close',()=>{say('The host left the room.');leave();});
+    setTimeout(()=>{if(!net.role)say('Couldn’t find that room. Check the code.');},8000);
+  });
+  p.on('error',e=>say(e.type==='peer-unavailable'?'No room with that code.':'Couldn’t join ('+e.type+').'));
+}
+document.getElementById('host').addEventListener('click',()=>hostRoom(0));
+document.getElementById('join').addEventListener('click',joinRoom);
 const clock=new THREE.Clock();
 renderer.setAnimationLoop(()=>{
   const dt=Math.min(clock.getDelta(),0.05)||0.016;
-  if(renderer.xr.isPresenting)step(dt);
+  if(renderer.xr.isPresenting){step(dt);netTick(dt);}
   else{const a=performance.now()*0.00006;camera.position.set(Math.cos(a)*20,8,TZ+Math.sin(a)*20);camera.lookAt(0,6,TZ);orbs.forEach(o=>o.rotation.y+=0.03);}
   const k=[level,found,golds,hgt.toFixed(1),spd.toFixed(1),toast,bestH.toFixed(1),pname].join('|');
   if(k!==key){key=k;wrist.redraw();}
-  renderer.render(scene,camera);
+  netUpdate(dt);renderer.render(scene,camera);
 });
 
 // Enter VR
