@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Canopy Run</title>
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#2f5d3a">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
@@ -25,20 +25,35 @@ p{margin:0 0 10px}
 button{font:inherit;font-weight:700;border:0;border-radius:10px;padding:11px 18px;background:var(--accent);color:var(--on-accent);cursor:pointer}
 button:disabled{opacity:.55;cursor:default}
 .alt{background:transparent;color:var(--ink);border:2px solid var(--ink);padding:9px 14px}
+canvas{touch-action:none}
+#fl{display:none;position:fixed;inset:0;pointer-events:none;user-select:none;-webkit-user-select:none;font-family:system-ui,-apple-system,sans-serif}
+#hud{position:fixed;top:10px;left:10px;max-width:58vw;background:rgba(20,32,43,.7);color:#fff;padding:6px 10px;border-radius:10px;font-size:13px;line-height:1.35;white-space:pre-line;pointer-events:none}
+.fb{pointer-events:auto;min-width:72px;height:52px;border-radius:26px;border:2px solid rgba(255,255,255,.85);background:rgba(20,32,43,.6);color:#fff;font-weight:700;font-size:14px;padding:0 14px;touch-action:none;user-select:none;-webkit-user-select:none}
+.fb.sm{height:36px;min-width:0;font-size:12px;border-radius:18px;padding:0 10px}
+#stick{position:fixed;left:22px;bottom:calc(26px + env(safe-area-inset-bottom,0px));width:140px;height:140px;border-radius:50%;background:rgba(20,32,43,.35);border:2px solid rgba(255,255,255,.6);pointer-events:auto;touch-action:none}
+#knob{position:absolute;left:42px;top:42px;width:56px;height:56px;border-radius:50%;background:rgba(255,255,255,.75)}
+#btns{position:fixed;right:16px;bottom:calc(22px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:10px;align-items:flex-end}
+#top{position:fixed;top:10px;right:10px;display:flex;gap:6px}
+#mapmenu{display:none;position:fixed;top:54px;right:10px;flex-direction:column;gap:6px;align-items:flex-end}
 button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
+<div id="fl"><div id="hud"></div>
+<div id="top"><button class="fb sm" id="fmenu">MENU</button><button class="fb sm" id="fmaps">MAPS</button><button class="fb sm" id="fhub">HUB</button><button class="fb sm" id="fmute">MUTE</button></div>
+<div id="mapmenu"></div>
+<div id="stick"><div id="knob"></div></div>
+<div id="btns"><button class="fb" id="fgas" style="display:none">GAS</button><button class="fb" id="fbrk" style="display:none">BRAKE</button><button class="fb" id="fball">BALL</button><button class="fb" id="fact">ACT</button><button class="fb" id="fjump" style="height:64px;min-width:90px">JUMP</button></div></div>
 <div id="ui"><div id="card">
 <h1>Canopy Run</h1>
 <p>Free roam. Swing your arms and push off the ground, the trunk and the branches with your hands. Slam a hand down to jump. You start in the hub cave: turn around to pick your hand color and type your name, and use the map board on the left wall to travel to a map (Forest, Basketball, Snow mountain or Supercross). Collect the orbs, run up the ramp, visit the treehouse, shoot hoops, play infection tag, or ride the snowboard run down the snowy mountain, or race the four dirt bikes on the supercross track. A tunnel from the cave leads to a cosmetics cave.</p>
-<button id="vr" disabled>Checking VR…</button>
+<button id="vr" disabled>Checking VR…</button> <button id="flatbtn" class="alt">Play on this screen</button>
 <div id="mp" style="margin-top:12px"><p style="margin:0 0 6px;font-weight:700">Lobbies (up to 4 players)</p>
 <input id="room" maxlength="4" placeholder="Room code" autocapitalize="characters" autocomplete="off" style="font:inherit;padding:9px 10px;border-radius:10px;border:2px solid var(--muted);background:transparent;color:var(--ink);width:7.5em;text-transform:uppercase">
 <button id="host" class="alt">Host</button> <button id="join" class="alt">Join</button> <button id="pub" class="alt">Public</button>
 <p id="mpstat" style="margin:6px 0 0;font-size:13px;color:var(--muted)">Connecting you to a public lobby. For a private lobby, tap Host or Join here, or use the computer in the cave. Voice chat uses your mic, so allow it when asked. Click a thumbstick in VR to mute.</p></div>
-<p id="note">Open this page in the Quest Browser and clear your play space first. On a normal screen you get a camera preview.</p>
+<p id="note">Open this page in the Quest Browser and clear your play space first. On a phone or computer, tap Play on this screen for touch controls (WASD and mouse on a computer). Tap a panel on screen to press it.</p>
 </div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
@@ -72,6 +87,7 @@ const gt=new THREE.CanvasTexture(gc);gt.wrapS=gt.wrapT=THREE.RepeatWrapping;gt.r
 const ground=new THREE.Mesh(new THREE.CircleGeometry(450,64),new THREE.MeshStandardMaterial({map:gt,roughness:1}));ground.rotation.x=-Math.PI/2;scene.add(ground);
 const TX=0,TZ=-12,TH=12;
 const CROSS={x:230,z:-90};let curMap='forest';
+const flat={on:false,sx:0,sy:0,jx:0,jy:0,yaw:0,pitch:0,gas:0,brake:0,gasBtn:0,brkBtn:0,jump:false};
 {const N=5000,g=new THREE.ConeGeometry(0.05,0.4,3);g.translate(0,0.2,0);
  const im=new THREE.InstancedMesh(g,new THREE.MeshStandardMaterial({roughness:1}),N),d=new THREE.Object3D(),c=new THREE.Color();
  for(let i=0;i<N;i++){const a=Math.random()*6.283,r=2+Math.sqrt(Math.random())*55,x=Math.cos(a)*r,z=Math.sin(a)*r;
@@ -157,10 +173,11 @@ buildLevel();
 
 // Panels: start board and wrist display
 const FONT=s=>'600 '+s+'px Fredoka, system-ui, sans-serif';
+const PANELS=[];
 function panel(w,h,pw,ph,draw){
   const c=document.createElement('canvas');c.width=pw;c.height=ph;const x=c.getContext('2d'),t=new THREE.CanvasTexture(c);
   const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:t,transparent:true}));
-  m.redraw=()=>{draw(x,pw,ph);t.needsUpdate=true;};m.redraw();return m;
+  m.redraw=()=>{draw(x,pw,ph);t.needsUpdate=true;};m.redraw();PANELS.push(m);return m;
 }
 const board=panel(1.9,0.95,512,256,(x,w)=>{
   x.fillStyle='rgba(31,58,38,0.92)';x.fillRect(0,0,w,256);x.textAlign='center';x.fillStyle='#ffd36a';x.font=FONT(40);x.fillText('Canopy Run',w/2,56);
@@ -278,7 +295,7 @@ function setRaise(d){const n=Math.max(0,Math.min(1.4,raise+d)),a=n-raise;raise=n
 function step(dt){
   let contact=false,nt=0;sv.set(0,0,0);
   for(const h of hands){
-    if(!h.on)continue;const l=h.grip.position;
+    if(!h.on||h.virt)continue;const l=h.grip.position;
     if(!h.init){h.prev.copy(l);h.v.set(0,0,0);h.init=true;h.touch=false;}
     mv.copy(l).sub(h.prev);const sp=mv.length()/dt;h.v.lerp(tmp2.copy(mv).divideScalar(dt),0.35);
     hw.copy(l).add(rig.position);
@@ -400,7 +417,7 @@ BIKE_COLS.forEach((col,i)=>{
 });
 bike=bikes[0];bikeG.userData.map='all';
 function bikeStep(dt){
-  const ls=leftStick();let th=0,br=0;
+  const ls=leftStick();let th=0,br=0;if(flat.on){th=flat.gas;br=flat.brake;}
   hands.forEach(h=>{if(h.on&&h.src&&h.src.handedness==='right')th=h.tr||0;if(h.on&&h.src&&h.src.handedness==='left')br=h.tr||0;});
   if(grounded){
     let bs=vel.x*-Math.sin(bike.yaw)+vel.z*-Math.cos(bike.yaw);
@@ -572,7 +589,7 @@ const boardM=new THREE.Mesh(new THREE.BoxGeometry(0.3,0.05,1.5),std(0xd6402f,0.5
 const SF=new Float32Array(2100);for(let i=0;i<700;i++){SF[i*3]=(Math.random()-0.5)*40;SF[i*3+1]=Math.random()*20;SF[i*3+2]=(Math.random()-0.5)*40;}
 const sfG=new THREE.BufferGeometry();sfG.setAttribute('position',new THREE.BufferAttribute(SF,3));
 const snowfall=new THREE.Points(sfG,new THREE.PointsMaterial({color:0xffffff,size:0.08,transparent:true,opacity:0.9}));snowfall.visible=false;snowfall.frustumCulled=false;scene.add(snowfall);
-function leftStick(){for(const h of hands){const gp=h.on&&h.src&&h.src.gamepad;if(gp&&h.src.handedness==='left')return[gp.axes[2]||gp.axes[0]||0,gp.axes[3]||gp.axes[1]||0];}return[0,0];}
+function leftStick(){if(flat.on)return[flat.sx,flat.sy];for(const h of hands){const gp=h.on&&h.src&&h.src.gamepad;if(gp&&h.src.handedness==='left')return[gp.axes[2]||gp.axes[0]||0,gp.axes[3]||gp.axes[1]||0];}return[0,0];}
 function toggleBoard(){
   const hd=camera.position,px=rig.position.x+hd.x,pz=rig.position.z+hd.z,F=rig.position.y+trackFloor+raise;
   if(riding){riding=false;bike.p.set(px,surfBelow(px,pz,F),pz);toast='Dismounted';toastT=2;beep(400,0.1);return;}
@@ -661,7 +678,7 @@ function say(s){mpStat.textContent=s;toast=s;toastT=4;}
 function r3(v){return[+v.x.toFixed(3),+v.y.toFixed(3),+v.z.toFixed(3)];}
 function myState(){
   const hp=camera.position.clone().add(rig.position),q=camera.quaternion;
-  const hd=hands.map(h=>h.on?r3(h.grip.position.clone().add(rig.position)):null);
+  let hd=hands.map(h=>h.on&&!h.virt?r3(h.grip.position.clone().add(rig.position)):null);if(flat.on)hd=flatHands();
   return{n:pname,c:handColor,h:r3(hp).concat([+q.x.toFixed(3),+q.y.toFixed(3),+q.z.toFixed(3),+q.w.toFixed(3)]),l:hd[0],r:hd[1],p:hoopScore,k:[cos.hat,cos.face],bk:bikeState(),mp:curMap};
 }
 function strip(s){return{n:s.n,c:s.c,h:s.h,l:s.l,r:s.r,p:s.p,k:s.k,bk:s.bk,mp:s.mp};}
@@ -894,11 +911,69 @@ function mapStep(){
   }
 }
 applyMap();
+// Flat-screen mode (phone or computer): a stick and buttons, and tapping a panel acts like touching it with a hand
+const rc=new THREE.Raycaster(),virt={on:false,virt:true,t:0,touch:false,prev:new V(),v:new V(),src:null,grip:{position:new V()},mesh:{material:{color:{setHex(){}}}}},holdHand={grip:{position:new V()},v:new V()};
+hands.push(virt);
+const keys={},flEl=document.getElementById('fl'),hudEl=document.getElementById('hud'),cardEl=document.getElementById('card'),mapMenu=document.getElementById('mapmenu');
+function flatHands(){
+  const hp=camera.position.clone().add(rig.position),f=new V(0,0,-1).applyQuaternion(camera.quaternion),r=new V(1,0,0).applyQuaternion(camera.quaternion);
+  return[r3(hp.clone().addScaledVector(f,0.5).addScaledVector(r,-0.25).add(new V(0,-0.35,0))),r3(hp.clone().addScaledVector(f,0.5).addScaledVector(r,0.25).add(new V(0,-0.35,0)))];
+}
+function startFlat(){
+  if(flat.on)return;flat.on=true;raise=0;flat.yaw=0;flat.pitch=0;
+  initAudio();getMic();enterMap('hub');cardEl.style.display='none';flEl.style.display='block';
+}
+function flatTap(cx,cy){
+  rc.setFromCamera({x:cx/innerWidth*2-1,y:-(cy/innerHeight)*2+1},camera);
+  const cand=PANELS.filter(p=>p.visible&&p.parent===scene),hit=rc.intersectObjects(cand,false)[0];
+  if(hit&&hit.distance<5){virt.grip.position.copy(hit.point).sub(rig.position);virt.on=true;virt.t=4;}
+}
+function flatBall(){
+  if(ball.held){const f=new V(0,0,-1).applyQuaternion(camera.quaternion);ball.held=null;ball.v.set(f.x*9,f.y*9+3.5,f.z*9);ball.in=inCage(ball.p);}
+  else{hw.copy(camera.position).add(rig.position);if(hw.distanceTo(ball.p)<2.6)ball.held=holdHand;else{toast='Walk up to the ball first';toastT=2;}}
+}
+function flatPre(dt){
+  camera.rotation.set(flat.pitch,flat.yaw,0,'YXZ');camera.position.set(0,1.6,0);
+  const kx=(keys.d||keys.ArrowRight?1:0)-(keys.a||keys.ArrowLeft?1:0),ky=(keys.s||keys.ArrowDown?1:0)-(keys.w||keys.ArrowUp?1:0);
+  flat.sx=Math.max(-1,Math.min(1,flat.jx+kx));flat.sy=Math.max(-1,Math.min(1,flat.jy+ky));
+  if(riding){flat.gas=(flat.gasBtn||keys.w)?1:0;flat.brake=(flat.brkBtn||keys.s)?1:0;}else{flat.gas=0;flat.brake=0;}
+  if(!riding&&!(boarding&&snowRp)&&(flat.sx||flat.sy)){
+    const fx=-Math.sin(flat.yaw),fz=-Math.cos(flat.yaw),rx=Math.cos(flat.yaw),rz=-Math.sin(flat.yaw),sp=(keys.Shift?7:4.2)*dt;
+    rig.position.x+=(fx*-flat.sy+rx*flat.sx)*sp;rig.position.z+=(fz*-flat.sy+rz*flat.sx)*sp;
+  }
+  if(flat.jump){if(grounded&&!riding)vel.y=5.2;flat.jump=false;}
+  const f=new V(0,0,-1).applyQuaternion(camera.quaternion);
+  holdHand.grip.position.copy(camera.position).addScaledVector(f,0.6).add(new V(0,-0.25,0));
+  if(virt.on){virt.t--;if(virt.t<=0){virt.on=false;virt.ui=virt.cp=virt.cs=virt.act=virt.mpid=null;}}
+  hudEl.textContent=MAPS[curMap].n+'  ·  Level '+level+'  '+found+'/'+total+'  ·  '+lobbyStatus()+(toast?'\n'+toast:'');
+  document.getElementById('fgas').style.display=riding?'block':'none';document.getElementById('fbrk').style.display=riding?'block':'none';
+  document.getElementById('fball').textContent=ball.held?'THROW':'BALL';
+}
+let lookId=null,lx=0,ly=0,lsx=0,lsy=0,lt=0,moved=false;
+canvas.addEventListener('pointerdown',e=>{if(!flat.on||lookId!==null)return;lookId=e.pointerId;lx=lsx=e.clientX;ly=lsy=e.clientY;lt=performance.now();moved=false;canvas.setPointerCapture(e.pointerId);});
+canvas.addEventListener('pointermove',e=>{if(!flat.on||e.pointerId!==lookId)return;const dx=e.clientX-lx,dy=e.clientY-ly;lx=e.clientX;ly=e.clientY;if(Math.hypot(e.clientX-lsx,e.clientY-lsy)>10)moved=true;flat.yaw-=dx*0.005;flat.pitch=Math.max(-1.4,Math.min(1.4,flat.pitch-dy*0.005));});
+canvas.addEventListener('pointerup',e=>{if(e.pointerId!==lookId)return;lookId=null;if(flat.on&&!moved&&performance.now()-lt<400)flatTap(e.clientX,e.clientY);});
+canvas.addEventListener('pointercancel',()=>{lookId=null;});
+const stickEl=document.getElementById('stick'),knob=document.getElementById('knob');let stickId=null;
+function stickMove(e){const r=stickEl.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,R=r.width/2-10;let dx=e.clientX-cx,dy=e.clientY-cy;const L=Math.hypot(dx,dy);if(L>R){dx*=R/L;dy*=R/L;}flat.jx=dx/R;flat.jy=dy/R;knob.style.transform='translate('+dx+'px,'+dy+'px)';}
+stickEl.addEventListener('pointerdown',e=>{stickId=e.pointerId;stickEl.setPointerCapture(e.pointerId);stickMove(e);});
+stickEl.addEventListener('pointermove',e=>{if(e.pointerId===stickId)stickMove(e);});
+const stickEnd=e=>{if(e.pointerId!==stickId)return;stickId=null;flat.jx=0;flat.jy=0;knob.style.transform='translate(0,0)';};
+stickEl.addEventListener('pointerup',stickEnd);stickEl.addEventListener('pointercancel',stickEnd);
+const bind=(id,fn)=>document.getElementById(id).addEventListener('pointerdown',e=>{e.preventDefault();fn();});
+bind('fjump',()=>{flat.jump=true;});bind('fact',()=>toggleBoard());bind('fball',flatBall);bind('fhub',()=>enterMap('hub'));bind('fmute',()=>toggleMute());
+bind('fmenu',()=>{cardEl.style.display=cardEl.style.display==='none'?'block':'none';});
+bind('fmaps',()=>{mapMenu.style.display=mapMenu.style.display==='flex'?'none':'flex';});
+[['fgas','gasBtn'],['fbrk','brkBtn']].forEach(a=>{const b=document.getElementById(a[0]);b.addEventListener('pointerdown',e=>{e.preventDefault();flat[a[1]]=1;b.setPointerCapture(e.pointerId);});const up=()=>{flat[a[1]]=0;};b.addEventListener('pointerup',up);b.addEventListener('pointercancel',up);});
+['forest','court','snow','cross'].forEach(n=>{const b=document.createElement('button');b.className='fb sm';b.textContent=MAPS[n].n;b.addEventListener('pointerdown',e=>{e.preventDefault();mapMenu.style.display='none';enterMap(n);});mapMenu.appendChild(b);});
+addEventListener('keydown',e=>{if(document.activeElement&&document.activeElement.tagName==='INPUT')return;keys[e.key]=true;keys[e.key.toLowerCase()]=true;if(!flat.on)return;if(e.key===' ')flat.jump=true;if(e.key==='e'||e.key==='E')toggleBoard();});
+addEventListener('keyup',e=>{keys[e.key]=false;keys[e.key.toLowerCase()]=false;});
+document.getElementById('flatbtn').addEventListener('click',startFlat);
 startPublicAuto();
 const clock=new THREE.Clock();
 renderer.setAnimationLoop(()=>{
   const dt=Math.min(clock.getDelta(),0.05)||0.016;
-  if(renderer.xr.isPresenting){step(dt);netTick(dt);}
+  if(renderer.xr.isPresenting){step(dt);netTick(dt);}else if(flat.on){flatPre(dt);step(dt);netTick(dt);}
   else{const a=performance.now()*0.00006;rig.position.set(0,0,0);const pc=MAPS[curMap].c;camera.position.set(pc[0]+Math.cos(a)*pc[2],6+pc[2]*0.25,pc[1]+Math.sin(a)*pc[2]);camera.lookAt(pc[0],5,pc[1]);orbs.forEach(o=>o.rotation.y+=0.03);}
   const k=[level,found,golds,hgt.toFixed(1),spd.toFixed(1),toast,bestH.toFixed(1),pname,tag.on,Math.ceil(tag.left),Object.keys(tag.inf).join(),boarding].join('|');
   if(k!==key){key=k;wrist.redraw();}
@@ -907,7 +982,7 @@ renderer.setAnimationLoop(()=>{
 
 // Enter VR
 const btn=document.getElementById('vr'),note=document.getElementById('note');let session=null;
-const noVR='Open this page in the Quest Browser to play. Here you get a camera preview of the field.';
+const noVR='Open this page in the Quest Browser to play in VR. You can still tap Play on this screen to test it here.';
 if(navigator.xr){
   navigator.xr.isSessionSupported('immersive-vr').then(ok=>{
     if(ok){btn.disabled=false;btn.textContent='Enter VR';}else{btn.textContent='VR not available here';note.textContent=noVR;}
@@ -922,7 +997,7 @@ btn.addEventListener('click',async()=>{
     let floorOK=true;try{await session.requestReferenceSpace('local-floor');}catch(e){floorOK=false;}
     renderer.xr.setReferenceSpaceType(floorOK?'local-floor':'local');trackFloor=floorOK?0:-1.6;
     await renderer.xr.setSession(session);btn.textContent='Exit VR';
-    camera.position.set(0,0,0);camera.quaternion.identity();enterMap('hub');
+    flat.on=false;raise=0.7;document.getElementById('fl').style.display='none';camera.position.set(0,0,0);camera.quaternion.identity();enterMap('hub');
     if(!floorOK){toast='Floor not found: ground height may be off';toastT=8;}
   }catch(e){session=null;note.textContent='Couldn’t start VR. Check that the page is open over https in the Quest Browser.';}
 });
