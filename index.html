@@ -45,12 +45,13 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 <div id="top"><button class="fb sm" id="fmenu">MENU</button><button class="fb sm" id="fmaps">MAPS</button><button class="fb sm" id="fhub">HUB</button><button class="fb sm" id="fmute">MUTE</button></div>
 <div id="mapmenu"></div>
 <div id="stick"><div id="knob"></div></div>
-<div id="btns"><button class="fb" id="fgas" style="display:none">GAS</button><button class="fb" id="fbrk" style="display:none">BRAKE</button><button class="fb" id="fball">BALL</button><button class="fb" id="fact">ACT</button><button class="fb" id="fjump" style="height:64px;min-width:90px">JUMP</button></div></div>
+<div id="btns"><button class="fb" id="fgas" style="display:none">GAS</button><button class="fb" id="fbrk" style="display:none">BRAKE</button><button class="fb" id="flight" style="display:none">LIGHT</button><button class="fb" id="fball">BALL</button><button class="fb" id="fact">ACT</button><button class="fb" id="fjump" style="height:64px;min-width:90px">JUMP</button></div></div>
 <div id="ui"><div id="card">
 <h1>Canopy Run</h1>
 <p>Free roam. Swing your arms and push off the ground, the trunk and the branches with your hands. Slam a hand down to jump. You start in the hub cave: turn around to pick your hand color and type your name, and use the map board on the left wall to travel to a map (Forest, Basketball, Snow mountain or Supercross). Collect the orbs, run up the ramp, visit the treehouse, shoot hoops, play infection tag, or ride the snowboard run down the snowy mountain, or race the four dirt bikes on the supercross track. A tunnel from the cave leads to a cosmetics cave.</p>
 <button id="vr" disabled>Checking VR…</button> <button id="flatbtn" class="alt">Play on this screen</button>
-<div id="mp" style="margin-top:12px"><p style="margin:0 0 6px;font-weight:700">Lobbies (up to 4 players)</p>
+<div id="mp" style="margin-top:12px"><label style="display:block;margin:0 0 10px;font-size:13px"><input type="checkbox" id="scareOn" checked> Jumpscares in horror mode</label>
+<p style="margin:0 0 6px;font-weight:700">Lobbies (up to 4 players)</p>
 <input id="room" maxlength="4" placeholder="Room code" autocapitalize="characters" autocomplete="off" style="font:inherit;padding:9px 10px;border-radius:10px;border:2px solid var(--muted);background:transparent;color:var(--ink);width:7.5em;text-transform:uppercase">
 <button id="host" class="alt">Host</button> <button id="join" class="alt">Join</button> <button id="pub" class="alt">Public</button>
 <p id="mpstat" style="margin:6px 0 0;font-size:13px;color:var(--muted)">Connecting you to a public lobby. For a private lobby, tap Host or Join here, or use the computer in the cave. Voice chat uses your mic, so allow it when asked. Click a thumbstick in VR to mute.</p></div>
@@ -1014,7 +1015,7 @@ function micLevel(){
   if(!micAn||muted)return 0;if(!micBuf)micBuf=new Uint8Array(micAn.fftSize);micAn.getByteTimeDomainData(micBuf);
   let s=0;for(let i=0;i<micBuf.length;i++){const v=(micBuf[i]-128)/128;s+=v*v;}return Math.sqrt(s/micBuf.length);
 }
-const lamp=new THREE.SpotLight(0xfff0c8,1.4,32,0.6,0.5,1);lamp.position.set(0,0,0);lamp.target.position.set(0,0,-1);camera.add(lamp);camera.add(lamp.target);lamp.visible=false;
+const lamp=new THREE.SpotLight(0xfff0c8,0.3,7,0.9,0.8,1);lamp.position.set(0,0,0);lamp.target.position.set(0,0,-1);camera.add(lamp);camera.add(lamp.target);lamp.visible=false;
 {const R=rnd(4242),bark=std(0x241a12,1),pine=std(0x0f2414,1);
  for(let i=0;i<90;i++){
    const a=R()*6.283,r=6+Math.sqrt(R())*52,x=HORROR.x+Math.cos(a)*r,z=HORROR.z+Math.sin(a)*r;
@@ -1056,12 +1057,12 @@ function goatMove(dx,dz){
 }
 function bleat(d){const v=Math.max(0.04,0.3*(1-d/60));beep(430,0.28,'sawtooth',v);setTimeout(()=>beep(340,0.35,'sawtooth',v),200);}
 function horrorReset(){
-  relics=0;relicMeshes.forEach(m=>{m.visible=true;});gatePanel.redraw();
+  relics=0;relicMeshes.forEach(m=>{m.visible=true;});gatePanel.redraw();flashReset();
   gt.p.set(HORROR.x+(Math.random()-0.5)*20,0,HORROR.z-28);gt.state='wander';gt.wanderT=0;gt.heard=-99;noiseLvl=0;
   lastPx=rig.position.x+camera.position.x;lastPz=rig.position.z+camera.position.z;
 }
-function goatCaught(){
-  toast='The goatman got you!';toastT=4;beep(90,0.7,'sawtooth',0.35);beep(60,0.9,'square',0.22);
+function goatCaughtNow(){
+  toast='The goatman got you!';toastT=4;
   rig.position.set(HORROR.x,-trackFloor-raise,HORROR.z+30);vel.set(0,0,0);prevF=0;
   gt.p.set(HORROR.x+(Math.random()-0.5)*20,0,HORROR.z-30);gt.state='wander';gt.wanderT=0;lastPx=HORROR.x;lastPz=HORROR.z+30;
 }
@@ -1070,7 +1071,7 @@ function horrorEscape(){
   rig.position.set(HORROR.x,-trackFloor-raise,HORROR.z+30);vel.set(0,0,0);prevF=0;horrorReset();
 }
 function horrorStep(dt){
-  if(fireL)fireL.intensity=1.1+Math.random()*0.7;
+  if(fireL)fireL.intensity=1.1+Math.random()*0.7;flashStep(dt);if(scare.on){scareStep(dt);return;}
   if(curMap!=='horror')return;
   const now=performance.now()/1000,hd=camera.position,px=rig.position.x+hd.x,pz=rig.position.z+hd.z,feet=rig.position.y+trackFloor+raise;
   // the sounds you make: walking, running, slamming your hands down and talking
@@ -1121,6 +1122,92 @@ function horrorStep(dt){
     if(Math.hypot(m.position.x-px,m.position.z-pz)<1.3&&feet<3){m.visible=false;relics++;gatePanel.redraw();toast=relics>=5?'All relics found! Run to the exit!':'Relic '+relics+' of 5';toastT=4;beep(700+relics*80,0.25,'triangle',0.15);}
   });
   if(relics>=5&&Math.hypot(px-HORROR.x,pz-(HORROR.z-50))<3.2)horrorEscape();
+}
+// Jumpscare when the goatman catches you (it can be switched off on the start card)
+const scareOn=document.getElementById('scareOn');
+try{if(localStorage.getItem('cr-scare')==='0')scareOn.checked=false;}catch(e){}
+scareOn.addEventListener('change',()=>{try{localStorage.setItem('cr-scare',scareOn.checked?'1':'0');}catch(e){}});
+const scare={on:false,t:0},scareFace=new THREE.Group(),scareFlash=new THREE.Mesh(new THREE.PlaneGeometry(3,3),new THREE.MeshBasicMaterial({color:0xaa0000,transparent:true,opacity:0.7,depthTest:false,depthWrite:false}));
+{const mk=c=>new THREE.MeshBasicMaterial({color:c,transparent:true,depthTest:false}),fur=mk(0x4a3d30),dk=mk(0x1a1410),bone=mk(0xe6dfc8),eye=mk(0xffffff),mouth=mk(0x5a0505);
+ const add=(g,m,x,y,z,rx,rz)=>{const o=new THREE.Mesh(g,m);o.position.set(x,y,z);if(rx)o.rotation.x=rx;if(rz)o.rotation.z=rz;o.renderOrder=1000;scareFace.add(o);return o;};
+ add(new THREE.BoxGeometry(0.62,0.74,0.5),fur,0,0,0);add(new THREE.BoxGeometry(0.36,0.34,0.5),fur,0,-0.3,0.3);add(new THREE.BoxGeometry(0.3,0.16,0.4),mouth,0,-0.46,0.34);
+ for(let i=0;i<5;i++){add(new THREE.ConeGeometry(0.025,0.12,4),bone,-0.12+i*0.06,-0.4,0.5,3.14);add(new THREE.ConeGeometry(0.025,0.12,4),bone,-0.12+i*0.06,-0.5,0.5);}
+ add(new THREE.SphereGeometry(0.1,12,10),eye,-0.18,0.12,0.26);add(new THREE.SphereGeometry(0.1,12,10),eye,0.18,0.12,0.26);
+ add(new THREE.SphereGeometry(0.03,8,6),dk,-0.18,0.12,0.36);add(new THREE.SphereGeometry(0.03,8,6),dk,0.18,0.12,0.36);
+ add(new THREE.ConeGeometry(0.09,0.7,6),bone,-0.3,0.55,0,-0.3,0.45);add(new THREE.ConeGeometry(0.09,0.7,6),bone,0.3,0.55,0,-0.3,-0.45);
+}
+scareFace.position.set(0,0,-0.8);scareFace.visible=false;scareFlash.position.set(0,0,-0.35);scareFlash.visible=false;scareFlash.renderOrder=999;camera.add(scareFace);camera.add(scareFlash);
+function scream(){
+  try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();const n=ac.currentTime;
+    const o=ac.createOscillator(),g=ac.createGain(),lf=ac.createOscillator(),lg=ac.createGain();
+    o.type='sawtooth';o.frequency.setValueAtTime(950,n);o.frequency.exponentialRampToValueAtTime(260,n+1.1);
+    lf.frequency.value=38;lg.gain.value=70;lf.connect(lg);lg.connect(o.frequency);
+    g.gain.setValueAtTime(0.0001,n);g.gain.exponentialRampToValueAtTime(0.4,n+0.03);g.gain.exponentialRampToValueAtTime(0.0001,n+1.3);
+    o.connect(g);g.connect(ac.destination);o.start(n);lf.start(n);o.stop(n+1.4);lf.stop(n+1.4);
+    const b=ac.createBuffer(1,ac.sampleRate,ac.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*(1-i/d.length);
+    const s=ac.createBufferSource(),sg=ac.createGain();s.buffer=b;sg.gain.value=0.35;s.connect(sg);sg.connect(ac.destination);s.start(n);
+    const bo=ac.createOscillator(),bg=ac.createGain();bo.type='sine';bo.frequency.setValueAtTime(70,n);bo.frequency.exponentialRampToValueAtTime(30,n+0.6);
+    bg.gain.setValueAtTime(0.5,n);bg.gain.exponentialRampToValueAtTime(0.0001,n+0.7);bo.connect(bg);bg.connect(ac.destination);bo.start(n);bo.stop(n+0.8);
+  }catch(e){}
+}
+function scareStep(dt){
+  scare.t+=dt;const t=scare.t,k=Math.min(t/0.22,1),sc=0.5+k*1.25+(t>0.22?Math.sin(t*40)*0.04:0),j=t>0.22?1:0;
+  scareFace.scale.set(sc,sc,sc);scareFace.position.set((Math.random()-0.5)*0.05*j,(Math.random()-0.5)*0.05*j,-0.8);scareFace.rotation.z=j*Math.sin(t*55)*0.06;
+  scareFlash.material.opacity=Math.max(0,0.75*(1-t/1.6))*(0.7+0.3*Math.sin(t*60));
+  if(t>=1.6){scare.on=false;scareFace.visible=false;scareFlash.visible=false;if(curMap==='horror')goatCaughtNow();}
+}
+function goatCaught(){
+  if(scare.on)return;
+  if(!scareOn.checked){goatCaughtNow();beep(90,0.7,'sawtooth',0.2);return;}
+  scare.on=true;scare.t=0;toast='The goatman got you!';toastT=4;scream();hands.forEach(h=>buzz(h,1,400));scareFace.visible=true;scareFlash.visible=true;
+}
+// Two flashlights on a crate at the start: squeeze the grip near one to hold it, let go to drop it (phone: the LIGHT button)
+const flashes=[],flashGroup=new THREE.Group();flashGroup.userData.map='horror';scene.add(flashGroup);
+{const crate=new THREE.Mesh(new THREE.BoxGeometry(2,0.7,0.8),std(0x5a4128,0.9));crate.position.set(HORROR.x,0.35,HORROR.z+28);scene.add(crate);
+ boxes.push({min:new V(HORROR.x-1,0,HORROR.z+27.6),max:new V(HORROR.x+1,0.7,HORROR.z+28.4)});
+ const fsign=panel(2.2,0.7,440,140,(x,w)=>{x.fillStyle='#14202b';x.fillRect(0,0,w,140);x.fillStyle='#ffd36a';x.textAlign='center';x.font=FONT(36);x.fillText('Flashlights',w/2,52);x.fillStyle='#e8f1e4';x.font=FONT(22);x.fillText('Squeeze the grip to grab (phone: LIGHT)',w/2,100,420);});
+ fsign.position.set(HORROR.x,1.9,HORROR.z+28.3);scene.add(fsign);
+ for(let i=0;i<2;i++){
+   const g=new THREE.Group(),metal=std(0x2a2d33,0.5);
+   const part=(geo,m,z)=>{const o=new THREE.Mesh(geo,m);o.rotation.x=Math.PI/2;o.position.z=z;g.add(o);return o;};
+   part(new THREE.CylinderGeometry(0.035,0.035,0.2,10),metal,0);part(new THREE.CylinderGeometry(0.037,0.037,0.04,10),std(0xe8561f,0.5),0.03);part(new THREE.CylinderGeometry(0.055,0.04,0.07,12),metal,-0.13);
+   const lens=new THREE.Mesh(new THREE.CircleGeometry(0.05,12),new THREE.MeshBasicMaterial({color:0xfff6d0}));lens.position.z=-0.166;lens.rotation.y=Math.PI;g.add(lens);
+   const spot=new THREE.SpotLight(0xfff3d6,2.4,40,0.4,0.35,1);spot.position.set(0,0,-0.17);spot.target.position.set(0,0,-6);g.add(spot);g.add(spot.target);
+   const home=new V(HORROR.x-0.4+i*0.8,0.78,HORROR.z+28);g.position.copy(home);flashGroup.add(g);
+   flashes.push({g:g,held:null,v:new V(),home:home,rest:true});
+ }
+}
+function flashReset(){flashes.forEach(f=>{f.held=null;f.rest=true;f.v.set(0,0,0);f.g.position.copy(f.home);f.g.quaternion.identity();});hands.forEach(h=>{h.fl=null;});}
+function flashHeld(){return flashes.some(f=>f.held==='flat');}
+function flatFlash(){
+  const cur=flashes.find(f=>f.held==='flat');
+  if(cur){const fw=new V(0,0,-1).applyQuaternion(camera.quaternion);cur.held=null;cur.rest=false;cur.v.set(fw.x*1.5,fw.y*1.5+1,fw.z*1.5);return;}
+  hw.copy(camera.position).add(rig.position);let best=null,bd=2.6;
+  flashes.forEach(f=>{if(f.held)return;const d=f.g.position.distanceTo(hw);if(d<bd){bd=d;best=f;}});
+  if(best){best.held='flat';best.rest=false;}else{toast='Walk up to a flashlight first';toastT=2;}
+}
+function flashStep(dt){
+  if(curMap!=='horror')return;
+  hands.forEach(h=>{
+    if(!h.on||h.virt)return;
+    hw.copy(h.grip.position).add(rig.position);
+    if(h.sq&&!h.fsq&&!h.fl){let best=null,bd=0.4;flashes.forEach(f=>{if(f.held)return;const d=f.g.position.distanceTo(hw);if(d<bd){bd=d;best=f;}});if(best){best.held=h;best.rest=false;h.fl=best;buzz(h,0.5,40);beep(900,0.05,'square',0.05);}}
+    if(!h.sq&&h.fl){const f=h.fl;f.held=null;f.v.copy(h.v).add(vel);h.fl=null;}
+    h.fsq=h.sq;
+  });
+  flashes.forEach(f=>{
+    if(f.held==='flat'){
+      const q=camera.quaternion,r=new V(1,0,0).applyQuaternion(q),fw=new V(0,0,-1).applyQuaternion(q);
+      f.g.position.copy(camera.position).add(rig.position).addScaledVector(r,0.22).addScaledVector(fw,0.4).add(new V(0,-0.22,0));f.g.quaternion.copy(q);
+    }else if(f.held){
+      const h=f.held,c=renderer.xr.getController(hands.indexOf(h));
+      f.g.position.copy(h.grip.position).add(rig.position);f.g.quaternion.copy(c.quaternion);
+    }else if(!f.rest){
+      const p=f.g.position,onCrate=Math.abs(p.x-HORROR.x)<1&&Math.abs(p.z-(HORROR.z+28))<0.4,floor=onCrate?0.78:0.06;
+      f.v.y-=9.8*dt;p.addScaledVector(f.v,dt);
+      if(p.y<floor){p.y=floor;f.v.set(0,0,0);f.rest=true;}
+    }
+  });
 }
 boardM.userData.map='all';snowfall.userData.map='all';ballM.userData.map='court';
 const ALLB=boxes.slice(),ALLC=cyls.slice(),ALLR=ramps.slice();
@@ -1196,7 +1283,7 @@ function flatPre(dt){
   if(virt.on){virt.t--;if(virt.t<=0){virt.on=false;virt.ui=virt.cp=virt.cs=virt.act=virt.mpid=null;}}
   hudEl.textContent=MAPS[curMap].n+'  ·  Level '+level+'  '+found+'/'+total+'  ·  '+lobbyStatus()+'  ·  '+coins+' coins'+(curMap==='horror'?'  ·  Relics '+relics+'/5':'')+(curMap==='court'?'  ·  Hoops '+hoopScore:'')+(toast?'\n'+toast:'');
   document.getElementById('fgas').style.display=riding?'block':'none';document.getElementById('fbrk').style.display=riding?'block':'none';
-  document.getElementById('fball').textContent=ball.held?'THROW':'BALL';
+  document.getElementById('fball').textContent=ball.held?'THROW':'BALL';document.getElementById('fball').style.display=curMap==='horror'?'none':'block';document.getElementById('flight').style.display=curMap==='horror'?'block':'none';document.getElementById('flight').textContent=flashHeld()?'DROP':'LIGHT';
 }
 let lookId=null,lx=0,ly=0,lsx=0,lsy=0,lt=0,moved=false;
 canvas.addEventListener('pointerdown',e=>{if(!flat.on||lookId!==null)return;lookId=e.pointerId;lx=lsx=e.clientX;ly=lsy=e.clientY;lt=performance.now();moved=false;canvas.setPointerCapture(e.pointerId);});
@@ -1210,7 +1297,7 @@ stickEl.addEventListener('pointermove',e=>{if(e.pointerId===stickId)stickMove(e)
 const stickEnd=e=>{if(e.pointerId!==stickId)return;stickId=null;flat.jx=0;flat.jy=0;knob.style.transform='translate(0,0)';};
 stickEl.addEventListener('pointerup',stickEnd);stickEl.addEventListener('pointercancel',stickEnd);
 const bind=(id,fn)=>document.getElementById(id).addEventListener('pointerdown',e=>{e.preventDefault();fn();});
-bind('fjump',()=>{flat.jump=true;});bind('fact',()=>toggleBoard());bind('fball',flatBall);bind('fhub',()=>enterMap('hub'));bind('fmute',()=>toggleMute());
+bind('fjump',()=>{flat.jump=true;});bind('flight',flatFlash);bind('fact',()=>toggleBoard());bind('fball',flatBall);bind('fhub',()=>enterMap('hub'));bind('fmute',()=>toggleMute());
 bind('fmenu',()=>{cardEl.style.display=cardEl.style.display==='none'?'block':'none';});
 bind('fmaps',()=>{mapMenu.style.display=mapMenu.style.display==='flex'?'none':'flex';});
 [['fgas','gasBtn'],['fbrk','brkBtn']].forEach(a=>{const b=document.getElementById(a[0]);b.addEventListener('pointerdown',e=>{e.preventDefault();flat[a[1]]=1;b.setPointerCapture(e.pointerId);});const up=()=>{flat[a[1]]=0;};b.addEventListener('pointerup',up);b.addEventListener('pointercancel',up);});
